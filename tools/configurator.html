@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>E-Clarinet S3 — WebSerial Configurator</title>
+  <style>
+    :root {
+      --bg: #0f1217;
+      --panel: #171c24;
+      --panel-2: #1f2631;
+      --border: #2c3545;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      background: rgba(15, 18, 23, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.2px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-family: var(--mono);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .dot.demo { background: var(--amber); box-shadow: 0 0 8px var(--amber); }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button, select, input[type="text"], input[type="number"] {
+      font-family: inherit;
+      font-size: 12px;
+      color: var(--text);
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      outline: none;
+    }
+    button {
+      cursor: pointer;
+      font-weight: 500;
+      transition: background 0.12s, border-color 0.12s, opacity 0.12s;
+    }
+    button:hover:not(:disabled) {
+      background: #283140;
+      border-color: #425066;
+    }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.success {
+      background: #15803d;
+      border-color: #16a34a;
+      color: #fff;
+    }
+    button.success:hover:not(:disabled) { background: #166534; }
+    button.danger {
+      background: #7f1d1d;
+      border-color: #b91c1c;
+      color: #fff;
+    }
+    button.active-toggle {
+      background: #1d4ed8;
+      border-color: #60a5fa;
+      color: #fff;
+    }
+
+    .banner {
+      display: none;
+      margin: 12px 16px 0;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: rgba(239, 68, 68, 0.12);
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      color: #fecaca;
+    }
+
+    main {
+      display: grid;
+      grid-template-columns: 1fr 360px;
+      gap: 14px;
+      padding: 14px 16px 24px;
+      max-width: 1600px;
+      margin: 0 auto;
+    }
+    @media (max-width: 1120px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .col { display: flex; flex-direction: column; gap: 14px; }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .card-head h2 {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #cbd5e1;
+    }
+    .sub { font-size: 11px; color: var(--muted); }
+
+    /* Live Pitch & Expression Strip */
+    .telemetry-strip {
+      display: grid;
+      grid-template-columns: 150px 1fr 160px;
+      gap: 12px;
+      align-items: center;
+    }
+    @media (max-width: 720px) {
+      .telemetry-strip { grid-template-columns: 1fr; }
+    }
+    .note-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      text-align: center;
+    }
+    .note-name {
+      font-family: var(--mono);
+      font-size: 26px;
+      font-weight: 700;
+      color: #fff;
+      line-height: 1.1;
+    }
+    .note-midi {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .bend-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .bend-track {
+      position: relative;
+      height: 16px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .bend-center {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #64748b;
+    }
+    .bend-fill {
+      position: absolute;
+      top: 2px;
+      bottom: 2px;
+      background: var(--purple);
+      border-radius: 4px;
+      left: 50%;
+      width: 0;
+    }
+
+    .stats-mini {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      text-align: right;
+    }
+
+    /* 26-Channel Sensor Grid */
+    .group-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: var(--muted);
+      margin: 10px 0 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .group-title:first-child { margin-top: 0; }
+
+    .sensor-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+      gap: 8px;
+    }
+    .ch-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 9px;
+      transition: border-color 0.1s;
+    }
+    .ch-card.is-closed { border-color: rgba(34, 197, 94, 0.7); }
+    .ch-card.is-shading { border-color: rgba(245, 158, 11, 0.75); }
+
+    .ch-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 5px;
+      font-family: var(--mono);
+      font-size: 11px;
+    }
+    .ch-name { font-weight: 600; color: var(--text); }
+    .ch-idx { color: var(--muted); margin-right: 4px; }
+    .ch-val { color: #93c5fd; font-weight: 600; }
+
+    .bar-bg {
+      position: relative;
+      height: 11px;
+      background: #0d1117;
+      border-radius: 5px;
+      overflow: hidden;
+      margin-bottom: 7px;
+      border: 1px solid #222a36;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      transition: width 0.03s linear;
+    }
+    .ch-card.is-closed .bar-fill { background: var(--green); }
+    .ch-card.is-shading .bar-fill { background: var(--amber); }
+    .ch-card.is-direct .bar-fill { background: var(--purple); }
+
+    /* Hysteresis threshold markers (0.45 open, 0.65 closed) */
+    .tick {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: rgba(255, 255, 255, 0.25);
+      pointer-events: none;
+    }
+    .tick.t45 { left: 45%; }
+    .tick.t65 { left: 65%; background: rgba(34, 197, 94, 0.55); }
+
+    .ch-actions {
+      display: flex;
+      gap: 5px;
+    }
+    .ch-actions button {
+      flex: 1;
+      padding: 3px 6px;
+      font-size: 10.5px;
+      background: #141922;
+    }
+
+    /* Controls Sidebar */
+    .ctrl-row {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      margin-bottom: 12px;
+    }
+    .ctrl-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+    .ctrl-label span:last-child {
+      font-family: var(--mono);
+      color: #93c5fd;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    #gammaCanvas {
+      width: 100%;
+      height: 76px;
+      background: #0d1117;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      display: block;
+      margin-top: 4px;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+    .btn-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .sim-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    /* Console */
+    #consoleLog {
+      height: 250px;
+      overflow-y: auto;
+      background: #0b0e13;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      font-family: var(--mono);
+      font-size: 11px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .log-tx { color: #60a5fa; }
+    .log-rx { color: #d1d5db; }
+    .log-sys { color: #f59e0b; }
+    .log-err { color: #f87171; }
+
+    .cmd-form {
+      display: flex;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .cmd-form input {
+      flex: 1;
+      font-family: var(--mono);
+    }
+
+    .check-inline {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--muted);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>E-Clarinet S3 Configurator</h1>
+      <span class="badge"><span id="statusDot" class="dot"></span><span id="statusText">Disconnected</span></span>
+    </div>
+    <div class="toolbar">
+      <button id="btnConnect" class="primary">Connect USB Serial</button>
+      <button id="btnDemo">Offline Demo</button>
+      <button id="btnStream" disabled>Stream: OFF</button>
+      <button id="btnZeroBreath" disabled>Zero Breath</button>
+      <button id="btnSaveNvs" class="success" disabled>Save NVS</button>
+    </div>
+  </header>
+
+  <div id="compatBanner" class="banner">
+    WebSerial is unavailable in this browser. Open <code>tools/configurator.html</code> in Google Chrome or Microsoft Edge, or click <strong>Offline Demo</strong> to preview the interface.
+  </div>
+
+  <main>
+    <!-- LEFT COLUMN: Live Pitch + 26 Sensor Bars -->
+    <div class="col">
+      <section class="card">
+        <div class="telemetry-strip">
+          <div class="note-box">
+            <div id="liveNote" class="note-name">--</div>
+            <div id="liveMidi" class="note-midi">MIDI --</div>
+          </div>
+          <div class="bend-wrap">
+            <div class="ctrl-label">
+              <span>14-bit Pitch Bend (±2 semitones)</span>
+              <span id="liveBendText">8192 (0 ct)</span>
+            </div>
+            <div class="bend-track">
+              <div class="bend-center"></div>
+              <div id="bendFill" class="bend-fill"></div>
+            </div>
+            <div class="sub">Shading zone: 0.08–0.85 (amber) · Key hysteresis: Open &lt; 0.45 / Closed &gt; 0.65 (green)</div>
+          </div>
+          <div class="stats-mini">
+            <div id="fpsStat">Rate: 0.0 Hz</div>
+            <div id="frameStat">Frames: 0</div>
+            <div id="crcStat">CRC Err: 0</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>26-Channel Continuous Sensors</h2>
+          <div style="display:flex; gap:6px;">
+            <button id="btnCalAllOpen" disabled title="Sends CAL_OPEN for all 24 keys (ch 2..25) while hands are off">Capture All 24 Keys Open</button>
+          </div>
+        </div>
+
+        <div class="group-title"><span>Direct ADC1 (Breath &amp; Bite)</span><span>Ch 0–1</span></div>
+        <div id="gridDirect" class="sensor-grid"></div>
+
+        <div class="group-title"><span>Optical Tone Holes — QRE1113 (ON − OFF)</span><span>Ch 2–8 (Mux A 0–6)</span></div>
+        <div id="gridOptical" class="sensor-grid"></div>
+
+        <div class="group-title"><span>Trills, Register, Throat &amp; Slivers — SS49E</span><span>Ch 9–17 (Mux A 7–15)</span></div>
+        <div id="gridMuxA" class="sensor-grid"></div>
+
+        <div class="group-title"><span>LH &amp; RH Pinky Keys — SS49E</span><span>Ch 18–25 (Mux B 0–7)</span></div>
+        <div id="gridMuxB" class="sensor-grid"></div>
+      </section>
+    </div>
+
+    <!-- RIGHT COLUMN: Tuning, Diagnostics, Synthetic MIDI & Serial Console -->
+    <div class="col">
+      <section class="card">
+        <div class="card-head">
+          <h2>Response &amp; Mode Tuning</h2>
+          <span class="sub">Live RAM → Save NVS</span>
+        </div>
+
+        <div class="ctrl-row">
+          <div class="ctrl-label">
+            <label for="gammaSlider">Breath Gamma (<code>SET_GAMMA</code>)</label>
+            <span id="gammaVal">1.60</span>
+          </div>
+          <input id="gammaSlider" type="range" min="0.50" max="3.00" step="0.05" value="1.60" />
+          <canvas id="gammaCanvas" width="320" height="76"></canvas>
+        </div>
+
+        <div class="ctrl-row">
+          <div class="ctrl-label">
+            <label for="debounceSlider">Gordophone Debounce (<code>SET_DEBOUNCE</code>)</label>
+            <span id="debounceVal">18 ms</span>
+          </div>
+          <input id="debounceSlider" type="range" min="0" max="40" step="1" value="18" />
+        </div>
+
+        <div class="ctrl-row" style="margin-bottom: 8px;">
+          <div class="ctrl-label">
+            <label for="modeSelect">Output Router (<code>SET_MODE</code>)</label>
+          </div>
+          <select id="modeSelect" disabled>
+            <option value="0">Mode A (0): Standard USB + BLE MIDI</option>
+            <option value="1">Mode B (1): Raw COBS Telemetry (Faust/Max)</option>
+          </select>
+        </div>
+
+        <div class="btn-grid">
+          <button id="btnPhase1" disabled>Phase 1 Bench: OFF</button>
+          <button id="btnLogMidi" disabled>MIDI Trace: OFF</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Hardware Diagnostics</h2>
+          <label class="check-inline" title="Briefly pauses STREAM:1 while printing multi-line diagnostic reports">
+            <input id="chkAutoPause" type="checkbox" checked />
+            Auto-pause stream
+          </label>
+        </div>
+        <div class="btn-grid-3">
+          <button class="diag-btn" data-cmd="STATS" disabled>STATS</button>
+          <button class="diag-btn" data-cmd="DUMP" disabled>DUMP</button>
+          <button class="diag-btn" data-cmd="NOISE" disabled>NOISE (1s)</button>
+          <button class="diag-btn" data-cmd="TEST_IR" disabled>TEST_IR</button>
+          <button class="diag-btn" data-cmd="SELF_TEST" disabled>SELF_TEST</button>
+          <button class="diag-btn" data-cmd="HELP" disabled>HELP</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Synthetic MIDI Injector</h2>
+          <span class="sub">Test DAW without sensors</span>
+        </div>
+        <div class="sim-row">
+          <div>
+            <label class="sub" for="simNote">MIDI Note (52–84)</label>
+            <input id="simNote" type="number" min="36" max="96" value="69" style="width:100%; margin-top:3px;" />
+          </div>
+          <div>
+            <div class="ctrl-label">
+              <label class="sub" for="simBreath">Breath</label>
+              <span id="simBreathVal">0.60</span>
+            </div>
+            <input id="simBreath" type="range" min="0" max="1" step="0.02" value="0.60" />
+          </div>
+        </div>
+        <div class="btn-grid">
+          <button id="btnSimSend" class="primary" disabled>Send SIM</button>
+          <button id="btnSimOff" class="danger" disabled>SIM_OFF</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Serial Console</h2>
+          <button id="btnClearLog" style="padding:3px 8px; font-size:11px;">Clear</button>
+        </div>
+        <div id="consoleLog"></div>
+        <form id="cmdForm" class="cmd-form">
+          <input id="cmdInput" type="text" placeholder="Type command (e.g. DUMP, STATS, SAVE_NVS)" disabled />
+          <button id="btnCmdSend" type="submit" disabled>Send</button>
+        </form>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    (() => {
+      // Exact 26-channel layout from include/config.h & include/debug_tools.h
+      const CHANNELS = [
+        { id: 0,  name: "BREATH",    sub: "XGZP6847A", group: "direct" },
+        { id: 1,  name: "BITE",      sub: "SS49E Reed", group: "direct" },
+        { id: 2,  name: "H_THUMB",   sub: "L Thumb",   group: "optical" },
+        { id: 3,  name: "H_L1",      sub: "LH Index",  group: "optical" },
+        { id: 4,  name: "H_L2",      sub: "LH Middle", group: "optical" },
+        { id: 5,  name: "H_L3",      sub: "LH Ring",   group: "optical" },
+        { id: 6,  name: "H_R1",      sub: "RH Index",  group: "optical" },
+        { id: 7,  name: "H_R2",      sub: "RH Middle", group: "optical" },
+        { id: 8,  name: "H_R3",      sub: "RH Ring",   group: "optical" },
+        { id: 9,  name: "TRILL_1",   sub: "RH Top",    group: "muxa" },
+        { id: 10, name: "TRILL_2",   sub: "RH Trill 2",group: "muxa" },
+        { id: 11, name: "TRILL_3",   sub: "RH Trill 3",group: "muxa" },
+        { id: 12, name: "TRILL_4",   sub: "RH Bottom", group: "muxa" },
+        { id: 13, name: "REGISTER",  sub: "Speaker",   group: "muxa" },
+        { id: 14, name: "THROAT_A",  sub: "Front A",   group: "muxa" },
+        { id: 15, name: "THROAT_G#", sub: "Side G#",   group: "muxa" },
+        { id: 16, name: "SLIVER_L",  sub: "LH C#/G#",  group: "muxa" },
+        { id: 17, name: "SLIVER_R",  sub: "RH Eb/Bb",  group: "muxa" },
+        { id: 18, name: "LP_E_B",    sub: "LH E3/B4",  group: "muxb" },
+        { id: 19, name: "LP_FS_CS",  sub: "LH F#3/C#5",group: "muxb" },
+        { id: 20, name: "LP_F_C",    sub: "LH F3/C5",  group: "muxb" },
+        { id: 21, name: "LP_GS_DS",  sub: "LH G#3/D#5",group: "muxb" },
+        { id: 22, name: "RP_E_B",    sub: "RH E3/B4",  group: "muxb" },
+        { id: 23, name: "RP_FS_CS",  sub: "RH F#3/C#5",group: "muxb" },
+        { id: 24, name: "RP_F_C",    sub: "RH F3/C5",  group: "muxb" },
+        { id: 25, name: "RP_GS_DS",  sub: "RH G#3/D#5",group: "muxb" }
+      ];
+
+      const PITCH_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"];
+      const EXPECTED_FRAME_LEN = 1 + 2 + (26 * 4) + 1; // 108 bytes
+
+      // State
+      let port = null;
+      let reader = null;
+      let writer = null;
+      let readLoopActive = false;
+      let streamOn = false;
+      let phase1On = false;
+      let logMidiOn = false;
+      let demoTimer = null;
+
+      // Telemetry counters
+      let totalFrames = 0;
+      let crcErrors = 0;
+      let windowFrames = 0;
+      let lastFpsTs = performance.now();
+
+      // Mixed binary/text RX accumulator
+      let rxBuf = [];
+      let textFlushTimer = null;
+      const textDecoder = new TextDecoder();
+      const textEncoder = new TextEncoder();
+
+      // DOM refs
+      const el = {
+        statusDot: document.getElementById("statusDot"),
+        statusText: document.getElementById("statusText"),
+        compatBanner: document.getElementById("compatBanner"),
+        btnConnect: document.getElementById("btnConnect"),
+        btnDemo: document.getElementById("btnDemo"),
+        btnStream: document.getElementById("btnStream"),
+        btnZeroBreath: document.getElementById("btnZeroBreath"),
+        btnSaveNvs: document.getElementById("btnSaveNvs"),
+        btnCalAllOpen: document.getElementById("btnCalAllOpen"),
+        liveNote: document.getElementById("liveNote"),
+        liveMidi: document.getElementById("liveMidi"),
+        liveBendText: document.getElementById("liveBendText"),
+        bendFill: document.getElementById("bendFill"),
+        fpsStat: document.getElementById("fpsStat"),
+        frameStat: document.getElementById("frameStat"),
+        crcStat: document.getElementById("crcStat"),
+        gammaSlider: document.getElementById("gammaSlider"),
+        gammaVal: document.getElementById("gammaVal"),
+        gammaCanvas: document.getElementById("gammaCanvas"),
+        debounceSlider: document.getElementById("debounceSlider"),
+        debounceVal: document.getElementById("debounceVal"),
+        modeSelect: document.getElementById("modeSelect"),
+        btnPhase1: document.getElementById("btnPhase1"),
+        btnLogMidi: document.getElementById("btnLogMidi"),
+        chkAutoPause: document.getElementById("chkAutoPause"),
+        simNote: document.getElementById("simNote"),
+        simBreath: document.getElementById("simBreath"),
+        simBreathVal: document.getElementById("simBreathVal"),
+        btnSimSend: document.getElementById("btnSimSend"),
+        btnSimOff: document.getElementById("btnSimOff"),
+        consoleLog: document.getElementById("consoleLog"),
+        btnClearLog: document.getElementById("btnClearLog"),
+        cmdForm: document.getElementById("cmdForm"),
+        cmdInput: document.getElementById("cmdInput"),
+        btnCmdSend: document.getElementById("btnCmdSend")
+      };
+
+      const channelUI = [];
+
+      // --- Build 26-Channel DOM ---
+      function initSensorCards() {
+        const grids = {
+          direct: document.getElementById("gridDirect"),
+          optical: document.getElementById("gridOptical"),
+          muxa: document.getElementById("gridMuxA"),
+          muxb: document.getElementById("gridMuxB")
+        };
+
+        for (const ch of CHANNELS) {
+          const card = document.createElement("div");
+          card.className = "ch-card" + (ch.group === "direct" ? " is-direct" : "");
+
+          const ticks = ch.group === "direct"
+            ? ""
+            : '<div class="tick t45" title="Open < 0.45"></div><div class="tick t65" title="Closed > 0.65"></div>';
+
+          card.innerHTML = `
+            <div class="ch-top">
+              <div><span class="ch-idx">${String(ch.id).padStart(2, "0")}</span><span class="ch-name">${ch.name}</span> <span class="sub">${ch.sub}</span></div>
+              <span class="ch-val">0.000</span>
+            </div>
+            <div class="bar-bg">
+              <div class="bar-fill"></div>
+              ${ticks}
+            </div>
+            <div class="ch-actions">
+              <button class="cal-btn" data-type="CAL_OPEN" data-ch="${ch.id}" disabled>Set Open</button>
+              <button class="cal-btn" data-type="CAL_CLOSED" data-ch="${ch.id}" disabled>Set Closed</button>
+            </div>
+          `;
+          grids[ch.group].appendChild(card);
+
+          channelUI[ch.id] = {
+            card,
+            val: card.querySelector(".ch-val"),
+            fill: card.querySelector(".bar-fill"),
+            isDirect: ch.group === "direct"
+          };
+        }
+
+        document.querySelectorAll(".cal-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            sendCommand(`${btn.dataset.type}:${btn.dataset.ch}`);
+          });
+        });
+      }
+
+      // --- Gamma Response Curve Plot ---
+      function drawGammaCurve(gamma) {
+        const ctx = el.gammaCanvas.getContext("2d");
+        const w = el.gammaCanvas.width;
+        const h = el.gammaCanvas.height;
+        ctx.clearRect(0, 0, w, h);
+
+        // Reference linear diagonal
+        ctx.strokeStyle = "#2b3444";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(8, h - 8);
+        ctx.lineTo(w - 8, 8);
+        ctx.stroke();
+
+        // Active pow(x, gamma) curve
+        ctx.strokeStyle = "#3b82f6";
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let i = 0; i <= 64; i++) {
+          const xNorm = i / 64;
+          const yNorm = Math.pow(xNorm, gamma);
+          const x = 8 + xNorm * (w - 16);
+          const y = (h - 8) - yNorm * (h - 16);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      // --- Console Helper ---
+      function appendLog(text, cls = "log-rx") {
+        const line = document.createElement("div");
+        line.className = cls;
+        line.textContent = text;
+        el.consoleLog.appendChild(line);
+        while (el.consoleLog.children.length > 400) {
+          el.consoleLog.removeChild(el.consoleLog.firstChild);
+        }
+        el.consoleLog.scrollTop = el.consoleLog.scrollHeight;
+      }
+
+      // --- COBS Encode (for Offline Demo) & Decode (matching midi_output.h) ---
+      function cobsEncode(input) {
+        const out = [0];
+        let codeIdx = 0;
+        let code = 1;
+        for (let i = 0; i < input.length; i++) {
+          if (input[i] === 0) {
+            out[codeIdx] = code;
+            code = 1;
+            codeIdx = out.length;
+            out.push(0);
+          } else {
+            out.push(input[i]);
+            if (++code === 0xFF) {
+              out[codeIdx] = code;
+              code = 1;
+              codeIdx = out.length;
+              out.push(0);
+            }
+          }
+        }
+        out[codeIdx] = code;
+        return new Uint8Array(out);
+      }
+
+      function cobsDecode(encoded) {
+        const out = [];
+        let i = 0;
+        while (i < encoded.length) {
+          const code = encoded[i++];
+          if (code === 0) return null;
+          const count = code - 1;
+          if (i + count > encoded.length) return null;
+          for (let j = 0; j < count; j++) out.push(encoded[i++]);
+          if (code < 0xFF && i < encoded.length) out.push(0);
+        }
+        return new Uint8Array(out);
+      }
+
+      // --- Telemetry Frame Decoder (108-byte payload) ---
+      function tryDecodeTelemetry(frameBytes) {
+        const decoded = cobsDecode(frameBytes);
+        if (!decoded || decoded.length !== EXPECTED_FRAME_LEN) return false;
+
+        let crc = 0;
+        for (let i = 0; i < EXPECTED_FRAME_LEN - 1; i++) crc ^= decoded[i];
+        if (crc !== decoded[EXPECTED_FRAME_LEN - 1]) return false;
+
+        const view = new DataView(decoded.buffer, decoded.byteOffset, decoded.byteLength);
+        const midiNote = view.getUint8(0);
+        const pitchBend = view.getUint16(1, true);
+        if (midiNote > 127 || pitchBend > 16383) return false;
+
+        const norm = new Float32Array(26);
+        for (let ch = 0; ch < 26; ch++) {
+          norm[ch] = view.getFloat32(3 + ch * 4, true);
+        }
+
+        renderTelemetry(midiNote, pitchBend, norm);
+        return true;
+      }
+
+      function formatMidi(midi) {
+        const oct = Math.floor(midi / 12) - 1;
+        return `${PITCH_NAMES[midi % 12]}${oct}`;
+      }
+
+      function renderTelemetry(midiNote, pitchBend, norm) {
+        totalFrames++;
+        windowFrames++;
+
+        el.liveNote.textContent = formatMidi(midiNote);
+        el.liveMidi.textContent = `MIDI ${midiNote}`;
+
+        // Pitch bend visualization (+/- 200 cents)
+        const offset = (pitchBend - 8192) / 8191;
+        const cents = Math.round(offset * 200);
+        el.liveBendText.textContent = `${pitchBend} (${cents >= 0 ? "+" : ""}${cents} ct)`;
+        const pct = Math.min(50, Math.abs(offset) * 50);
+        el.bendFill.style.left = offset >= 0 ? "50%" : `${50 - pct}%`;
+        el.bendFill.style.width = `${pct}%`;
+
+        // Update all 26 sensor bars
+        for (let ch = 0; ch < 26; ch++) {
+          const v = Number.isFinite(norm[ch]) ? Math.max(0, Math.min(1, norm[ch])) : 0;
+          const ui = channelUI[ch];
+          ui.val.textContent = v.toFixed(3);
+          ui.fill.style.width = `${(v * 100).toFixed(1)}%`;
+
+          if (!ui.isDirect) {
+            const isClosed = v > 0.65;
+            const isShading = !isClosed && v > 0.08;
+            ui.card.classList.toggle("is-closed", isClosed);
+            ui.card.classList.toggle("is-shading", isShading);
+          }
+        }
+
+        const now = performance.now();
+        if (now - lastFpsTs >= 500) {
+          const hz = (windowFrames * 1000) / (now - lastFpsTs);
+          el.fpsStat.textContent = `Rate: ${hz.toFixed(1)} Hz`;
+          el.frameStat.textContent = `Frames: ${totalFrames}`;
+          el.crcStat.textContent = `CRC Err: ${crcErrors}`;
+          windowFrames = 0;
+          lastFpsTs = now;
+        }
+      }
+
+      // --- Mixed COBS + ASCII Stream Parser ---
+      function isMostlyPrintable(bytes) {
+        if (!bytes.length) return false;
+        let printable = 0;
+        for (const b of bytes) {
+          if ((b >= 0x20 && b <= 0x7E) || b === 0x09 || b === 0x0A || b === 0x0D) printable++;
+        }
+        return (printable / bytes.length) > 0.88;
+      }
+
+      function flushTextBuffer() {
+        if (!rxBuf.length) return;
+        const arr = new Uint8Array(rxBuf);
+        if (isMostlyPrintable(arr)) {
+          const text = textDecoder.decode(arr);
+          text.split(/\r?\n/).forEach((line) => {
+            if (line.length) appendLog(line, "log-rx");
+          });
+          rxBuf = [];
+        }
+      }
+
+      function ingestBytes(chunk) {
+        clearTimeout(textFlushTimer);
+
+        for (let i = 0; i < chunk.length; i++) {
+          const b = chunk[i];
+          if (b === 0x00) {
+            if (rxBuf.length > 0) {
+              const frame = new Uint8Array(rxBuf);
+              rxBuf = [];
+
+              if (!tryDecodeTelemetry(frame)) {
+                // Recover if an ASCII response line was prepended before a COBS frame
+                const lastNl = frame.lastIndexOf(0x0A);
+                let recovered = false;
+                if (lastNl >= 0) {
+                  const prefix = frame.subarray(0, lastNl + 1);
+                  const suffix = frame.subarray(lastNl + 1);
+                  if (isMostlyPrintable(prefix)) {
+                    textDecoder.decode(prefix).split(/\r?\n/).forEach((l) => {
+                      if (l.length) appendLog(l, "log-rx");
+                    });
+                  }
+                  if (suffix.length > 0) {
+                    recovered = tryDecodeTelemetry(suffix);
+                  }
+                }
+                if (!recovered) {
+                  if (isMostlyPrintable(frame)) {
+                    appendLog(textDecoder.decode(frame).trim(), "log-rx");
+                  } else {
+                    crcErrors++;
+                    el.crcStat.textContent = `CRC Err: ${crcErrors}`;
+                  }
+                }
+              }
+            }
+          } else {
+            rxBuf.push(b);
+            // If stream is off, flush complete ASCII lines immediately on newline
+            if (!streamOn && b === 0x0A) {
+              flushTextBuffer();
+            }
+          }
+        }
+
+        // Fallback flush for text output arriving while stream is quiet
+        if (rxBuf.length > 0) {
+          textFlushTimer = setTimeout(flushTextBuffer, 45);
+        }
+      }
+
+      // --- WebSerial Connection & Commands ---
+      function setControlsEnabled(enabled) {
+        [
+          el.btnStream, el.btnZeroBreath, el.btnSaveNvs, el.btnCalAllOpen,
+          el.modeSelect, el.btnPhase1, el.btnLogMidi,
+          el.btnSimSend, el.btnSimOff, el.cmdInput, el.btnCmdSend
+        ].forEach((node) => { node.disabled = !enabled; });
+        document.querySelectorAll(".cal-btn, .diag-btn").forEach((b) => { b.disabled = !enabled; });
+      }
+
+      async function sendCommand(cmd) {
+        const clean = cmd.trim();
+        if (!clean) return;
+        appendLog(`> ${clean}`, "log-tx");
+
+        if (demoTimer) {
+          appendLog(`[DEMO] Simulated TX: ${clean}`, "log-sys");
+          return;
+        }
+        if (!writer) return;
+        try {
+          await writer.write(textEncoder.encode(clean + "\n"));
+        } catch (err) {
+          appendLog(`[ERR] Write failed: ${err.message}`, "log-err");
+        }
+      }
+
+      async function connectSerial() {
+        if (!("serial" in navigator)) {
+          el.compatBanner.style.display = "block";
+          return;
+        }
+        stopDemo();
+
+        try {
+          port = await navigator.serial.requestPort();
+          await port.open({ baudRate: 115200 });
+          writer = port.writable.getWriter();
+          readLoopActive = true;
+
+          el.statusDot.className = "dot ok";
+          el.statusText.textContent = "Connected (115200)";
+          el.btnConnect.textContent = "Disconnect";
+          setControlsEnabled(true);
+          appendLog("[SYS] Serial port connected.", "log-sys");
+
+          // Start telemetry stream automatically on connect
+          streamOn = true;
+          updateStreamButton();
+          await sendCommand("STREAM:1");
+
+          readSerialLoop();
+        } catch (err) {
+          appendLog(`[ERR] Connection failed: ${err.message}`, "log-err");
+          await disconnectSerial();
+        }
+      }
+
+      async function readSerialLoop() {
+        while (port && port.readable && readLoopActive) {
+          reader = port.readable.getReader();
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              if (value) ingestBytes(value);
+            }
+          } catch (err) {
+            if (readLoopActive) appendLog(`[ERR] Read error: ${err.message}`, "log-err");
+          } finally {
+            reader.releaseLock();
+            reader = null;
+          }
+        }
+      }
+
+      async function disconnectSerial() {
+        readLoopActive = false;
+        streamOn = false;
+        updateStreamButton();
+        setControlsEnabled(false);
+
+        try {
+          if (writer) {
+            await writer.write(textEncoder.encode("STREAM:0\n")).catch(() => {});
+            writer.releaseLock();
+            writer = null;
+          }
+          if (reader) {
+            await reader.cancel().catch(() => {});
+          }
+          if (port) {
+            await port.close().catch(() => {});
+            port = null;
+          }
+        } finally {
+          el.statusDot.className = "dot";
+          el.statusText.textContent = "Disconnected";
+          el.btnConnect.textContent = "Connect USB Serial";
+          appendLog("[SYS] Disconnected.", "log-sys");
+        }
+      }
+
+      function updateStreamButton() {
+        el.btnStream.textContent = streamOn ? "Stream: ON (50 Hz)" : "Stream: OFF";
+        el.btnStream.classList.toggle("active-toggle", streamOn);
+      }
+
+      // --- Offline Demo Mode (generates real COBS frames to test full pipeline) ---
+      function startDemo() {
+        if (port) disconnectSerial();
+        if (demoTimer) {
+          stopDemo();
+          return;
+        }
+        el.statusDot.className = "dot demo";
+        el.statusText.textContent = "Offline Demo (50 Hz COBS)";
+        el.btnDemo.classList.add("active-toggle");
+        el.btnDemo.textContent = "Stop Demo";
+        streamOn = true;
+        updateStreamButton();
+        setControlsEnabled(true);
+        appendLog("[SYS] Offline Demo started — feeding synthetic 108-byte COBS frames.", "log-sys");
+
+        let t = 0;
+        demoTimer = setInterval(() => {
+          t += 0.04;
+          const raw = new Uint8Array(EXPECTED_FRAME_LEN);
+          const view = new DataView(raw.buffer);
+          const scaleNotes = [60, 62, 64, 65, 67, 69, 71, 72];
+          const note = scaleNotes[Math.floor(t / 1.5) % scaleNotes.length];
+          const bend = Math.round(8192 + Math.sin(t * 2.2) * 2600);
+          view.setUint8(0, note);
+          view.setUint16(1, bend, true);
+
+          for (let ch = 0; ch < 26; ch++) {
+            let val = 0.03;
+            if (ch === 0) val = 0.45 + 0.40 * Math.sin(t * 1.1);
+            else if (ch === 1) val = 0.50 + 0.25 * Math.sin(t * 2.2);
+            else if (ch >= 2 && ch <= 8) val = (Math.sin(t * 0.9 + ch * 0.7) + 1) * 0.5;
+            else if (ch === 9) val = Math.max(0, Math.sin(t * 1.6)) * 0.65;
+            else if (ch === 13) val = note >= 71 ? 0.92 : 0.04;
+            else if (ch === 18) val = note === 71 ? 0.88 : 0.02;
+            view.setFloat32(3 + ch * 4, Math.max(0, Math.min(1, val)), true);
+          }
+
+          let crc = 0;
+          for (let i = 0; i < EXPECTED_FRAME_LEN - 1; i++) crc ^= raw[i];
+          raw[EXPECTED_FRAME_LEN - 1] = crc;
+
+          const encoded = cobsEncode(raw);
+          const packet = new Uint8Array(encoded.length + 1);
+          packet.set(encoded, 0);
+          packet[encoded.length] = 0x00;
+          ingestBytes(packet);
+        }, 20);
+      }
+
+      function stopDemo() {
+        if (!demoTimer) return;
+        clearInterval(demoTimer);
+        demoTimer = null;
+        el.btnDemo.classList.remove("active-toggle");
+        el.btnDemo.textContent = "Offline Demo";
+        el.statusDot.className = "dot";
+        el.statusText.textContent = "Disconnected";
+        streamOn = false;
+        updateStreamButton();
+        setControlsEnabled(false);
+        appendLog("[SYS] Offline Demo stopped.", "log-sys");
+      }
+
+      // --- UI Event Wiring ---
+      el.btnConnect.addEventListener("click", () => {
+        if (port) disconnectSerial();
+        else connectSerial();
+      });
+
+      el.btnDemo.addEventListener("click", startDemo);
+
+      el.btnStream.addEventListener("click", () => {
+        streamOn = !streamOn;
+        updateStreamButton();
+        sendCommand(streamOn ? "STREAM:1" : "STREAM:0");
+      });
+
+      el.btnZeroBreath.addEventListener("click", () => sendCommand("ZERO_BREATH"));
+      el.btnSaveNvs.addEventListener("click", () => sendCommand("SAVE_NVS"));
+
+      el.btnCalAllOpen.addEventListener("click", async () => {
+        appendLog("[SYS] Capturing resting (open) endpoints for channels 2..25...", "log-sys");
+        for (let ch = 2; ch < 26; ch++) {
+          await sendCommand(`CAL_OPEN:${ch}`);
+          await new Promise((r) => setTimeout(r, 15));
+        }
+        appendLog("[SYS] Done. Click Save NVS to persist to flash.", "log-sys");
+      });
+
+      // Debounced slider sends
+      let gammaTimer = null;
+      el.gammaSlider.addEventListener("input", () => {
+        const g = parseFloat(el.gammaSlider.value);
+        el.gammaVal.textContent = g.toFixed(2);
+        drawGammaCurve(g);
+        clearTimeout(gammaTimer);
+        gammaTimer = setTimeout(() => sendCommand(`SET_GAMMA:${g.toFixed(2)}`), 90);
+      });
+
+      let debounceTimer = null;
+      el.debounceSlider.addEventListener("input", () => {
+        const ms = parseInt(el.debounceSlider.value, 10);
+        el.debounceVal.textContent = `${ms} ms`;
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(() => sendCommand(`SET_DEBOUNCE:${ms}`), 90);
+      });
+
+      el.modeSelect.addEventListener("change", () => {
+        sendCommand(`SET_MODE:${el.modeSelect.value}`);
+      });
+
+      el.btnPhase1.addEventListener("click", () => {
+        phase1On = !phase1On;
+        el.btnPhase1.textContent = `Phase 1 Bench: ${phase1On ? "ON" : "OFF"}`;
+        el.btnPhase1.classList.toggle("active-toggle", phase1On);
+        sendCommand(phase1On ? "PHASE1:1" : "PHASE1:0");
+      });
+
+      el.btnLogMidi.addEventListener("click", () => {
+        logMidiOn = !logMidiOn;
+        el.btnLogMidi.textContent = `MIDI Trace: ${logMidiOn ? "ON" : "OFF"}`;
+        el.btnLogMidi.classList.toggle("active-toggle", logMidiOn);
+        sendCommand(logMidiOn ? "LOG_MIDI:1" : "LOG_MIDI:0");
+      });
+
+      // Diagnostic buttons (optionally pause COBS stream briefly for clean console dumps)
+      document.querySelectorAll(".diag-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const cmd = btn.dataset.cmd;
+          const shouldPause = el.chkAutoPause.checked && streamOn && !demoTimer;
+          if (shouldPause) {
+            streamOn = false;
+            updateStreamButton();
+            await sendCommand("STREAM:0");
+            await new Promise((r) => setTimeout(r, 40));
+          }
+          await sendCommand(cmd);
+          if (shouldPause) {
+            const waitMs = cmd === "NOISE" ? 1350 : 250;
+            setTimeout(async () => {
+              if (!port) return;
+              streamOn = true;
+              updateStreamButton();
+              await sendCommand("STREAM:1");
+            }, waitMs);
+          }
+        });
+      });
+
+      el.simBreath.addEventListener("input", () => {
+        el.simBreathVal.textContent = parseFloat(el.simBreath.value).toFixed(2);
+      });
+
+      el.btnSimSend.addEventListener("click", () => {
+        const note = Math.max(0, Math.min(127, parseInt(el.simNote.value, 10) || 69));
+        const b = parseFloat(el.simBreath.value).toFixed(2);
+        sendCommand(`SIM:${note},${b}`);
+      });
+
+      el.btnSimOff.addEventListener("click", () => sendCommand("SIM_OFF"));
+
+      el.cmdForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        sendCommand(el.cmdInput.value);
+        el.cmdInput.value = "";
+      });
+
+      el.btnClearLog.addEventListener("click", () => {
+        el.consoleLog.innerHTML = "";
+      });
+
+      // Init
+      initSensorCards();
+      drawGammaCurve(parseFloat(el.gammaSlider.value));
+      if (!("serial" in navigator)) {
+        el.compatBanner.style.display = "block";
+      }
+    })();
+  </script>
+</body>
+</html>

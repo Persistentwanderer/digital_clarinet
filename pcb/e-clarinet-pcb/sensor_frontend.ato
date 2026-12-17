@@ -1,0 +1,142 @@
+#pragma experiment("BRIDGE_CONNECT")
+
+import Resistor, Capacitor, ElectricPower, Electrical
+
+from "parts/Espressif_Systems_ESP32_S3_MINI_1_N8/Espressif_Systems_ESP32_S3_MINI_1_N8.ato" import Espressif_Systems_ESP32_S3_MINI_1_N8_package
+from "parts/Texas_Instruments_CD74HC4067SM96/Texas_Instruments_CD74HC4067SM96.ato" import Texas_Instruments_CD74HC4067SM96_package
+from "parts/Alpha_Omega_Semicon_AO3400A/Alpha_Omega_Semicon_AO3400A.ato" import Alpha_Omega_Semicon_AO3400A_package
+from "parts/JST_SH1_0_6P/JST_SH1_0_6P.ato" import JST_SH1_0_6P_package
+from "parts/SHOU_HAN_TS_1187A_B_A_B/SHOU_HAN_TS_1187A_B_A_B.ato" import SHOU_HAN_TS_1187A_B_A_B_package
+
+
+module SensorFrontend:
+    """ESP32-S3 1 kHz 26-ch sensor scanner, USB/BLE MIDI, and 2 Mbps COBS bridge."""
+    power_dig = new ElectricPower
+    power_ana = new ElectricPower
+    usb_dp = new Electrical
+    usb_dm = new Electrical
+    cobs_tx = new Electrical   # ESP32 GPIO17 -> T113 UART3_RX (PB7)
+    cobs_rx = new Electrical   # ESP32 GPIO18 <- T113 UART3_TX (PB6)
+
+    power_dig.lv ~ power_ana.lv
+
+    # --- ESP32-S3-MINI-1-N8 ---
+    mcu = new Espressif_Systems_ESP32_S3_MINI_1_N8_package
+    c_mcu1 = new Capacitor; c_mcu1.capacitance = 10uF +/- 20%; c_mcu1.max_voltage = 10V to 25V; c_mcu1.package = "0603"
+    c_mcu2 = new Capacitor; c_mcu2.capacitance = 100nF +/- 10%; c_mcu2.max_voltage = 16V to 50V; c_mcu2.package = "0603"
+
+    mcu.VDD3V3 ~ power_dig.hv
+    mcu.GND ~ power_dig.lv
+    power_dig.hv ~> c_mcu1 ~> power_dig.lv
+    power_dig.hv ~> c_mcu2 ~> power_dig.lv
+
+    # EN RC reset & BOOT/RST tactile switches
+    r_en = new Resistor; r_en.resistance = 10kohm +/- 1%; r_en.package = "0603"
+    c_en = new Capacitor; c_en.capacitance = 1uF +/- 10%; c_en.max_voltage = 16V to 50V; c_en.package = "0603"
+    sw_en = new SHOU_HAN_TS_1187A_B_A_B_package
+    sw_boot = new SHOU_HAN_TS_1187A_B_A_B_package
+
+    power_dig.hv ~> r_en ~> mcu.EN
+    mcu.EN ~> c_en ~> power_dig.lv
+    sw_en.p1 ~ mcu.EN; sw_en.p3 ~ power_dig.lv
+    sw_boot.p1 ~ mcu.IO0; sw_boot.p3 ~ power_dig.lv
+
+    # Native USB-OTG & 2 Mbps UART to T113-S3
+    mcu.IO19 ~ usb_dm
+    mcu.IO20 ~ usb_dp
+    mcu.IO17 ~ cobs_tx
+    mcu.IO18 ~ cobs_rx
+
+    # --- Dual CD74HC4067 Multiplexers (powered from quiet +3V3_ANA) ---
+    mux_a = new Texas_Instruments_CD74HC4067SM96_package
+    mux_b = new Texas_Instruments_CD74HC4067SM96_package
+    c_ma = new Capacitor; c_ma.capacitance = 100nF +/- 10%; c_ma.max_voltage = 16V to 50V; c_ma.package = "0603"
+    c_mb = new Capacitor; c_mb.capacitance = 100nF +/- 10%; c_mb.max_voltage = 16V to 50V; c_mb.package = "0603"
+
+    mux_a.VCC ~ power_ana.hv; mux_a.GND ~ power_ana.lv; mux_a.EN ~ power_ana.lv
+    mux_b.VCC ~ power_ana.hv; mux_b.GND ~ power_ana.lv; mux_b.EN ~ power_ana.lv
+    power_ana.hv ~> c_ma ~> power_ana.lv
+    power_ana.hv ~> c_mb ~> power_ana.lv
+
+    # Shared lockstep S0-S3 address bus (GPIO 5, 6, 7, 8) + SIG outputs (GPIO 3, 4)
+    mcu.IO3 ~ mux_a.SIG
+    mcu.IO4 ~ mux_b.SIG
+    mcu.IO5 ~ mux_a.S0; mcu.IO5 ~ mux_b.S0
+    mcu.IO6 ~ mux_a.S1; mcu.IO6 ~ mux_b.S1
+    mcu.IO7 ~ mux_a.S2; mcu.IO7 ~ mux_b.S2
+    mcu.IO8 ~ mux_a.S3; mcu.IO8 ~ mux_b.S3
+
+    # --- QRE1113 IR LED Low-Side MOSFET Gate (GPIO 9 -> AO3400A) ---
+    q_ir = new Alpha_Omega_Semicon_AO3400A_package
+    r_ir_g = new Resistor; r_ir_g.resistance = 100ohm +/- 1%; r_ir_g.package = "0603"
+    r_ir_pd = new Resistor; r_ir_pd.resistance = 10kohm +/- 1%; r_ir_pd.package = "0603"
+    ir_cathode_sink = new Electrical
+
+    mcu.IO9 ~> r_ir_g ~> q_ir.G
+    q_ir.G ~> r_ir_pd ~> power_dig.lv
+    q_ir.S ~ power_dig.lv
+    q_ir.D ~ ir_cathode_sink
+
+    # --- SH1.0-6P Modular Sensor Carrier Headers ---
+    # J4: Mouthpiece (Breath + Bite + 3V3_ANA + GND)
+    j_mouth = new JST_SH1_0_6P_package
+    j_mouth.p1 ~ power_ana.hv
+    j_mouth.p2 ~ mcu.IO1        # CH_BREATH (XGZP6847A)
+    j_mouth.p3 ~ mcu.IO2        # CH_BITE (SS49E)
+    j_mouth.p4 ~ ir_cathode_sink
+    j_mouth.p5 ~ power_ana.lv
+    j_mouth.p6 ~ power_ana.lv
+
+    # J5: Upper Optical Holes (Thumb, L1, L2, L3 + 3V3_ANA + IR_SINK)
+    j_opt_lh = new JST_SH1_0_6P_package
+    j_opt_lh.p1 ~ power_ana.hv
+    j_opt_lh.p2 ~ mux_a.C0      # CH_HOLE_THUMB
+    j_opt_lh.p3 ~ mux_a.C1      # CH_HOLE_L1
+    j_opt_lh.p4 ~ mux_a.C2      # CH_HOLE_L2
+    j_opt_lh.p5 ~ mux_a.C3      # CH_HOLE_L3
+    j_opt_lh.p6 ~ ir_cathode_sink
+
+    # J6: Lower Optical Holes (R1, R2, R3 + 3V3_ANA + IR_SINK + GND)
+    j_opt_rh = new JST_SH1_0_6P_package
+    j_opt_rh.p1 ~ power_ana.hv
+    j_opt_rh.p2 ~ mux_a.C4      # CH_HOLE_R1
+    j_opt_rh.p3 ~ mux_a.C5      # CH_HOLE_R2
+    j_opt_rh.p4 ~ mux_a.C6      # CH_HOLE_R3
+    j_opt_rh.p5 ~ ir_cathode_sink
+    j_opt_rh.p6 ~ power_ana.lv
+
+    # J7: RH Side Trill Carrier Plate (Trill 1-4 + 3V3_ANA + GND)
+    j_trills = new JST_SH1_0_6P_package
+    j_trills.p1 ~ power_ana.hv
+    j_trills.p2 ~ mux_a.C7      # CH_TRILL_1
+    j_trills.p3 ~ mux_a.C8      # CH_TRILL_2
+    j_trills.p4 ~ mux_a.C9      # CH_TRILL_3
+    j_trills.p5 ~ mux_a.C10     # CH_TRILL_4
+    j_trills.p6 ~ power_ana.lv
+
+    # J8: Upper Throat / Register / Sliver Carrier Plate (5 keys + 3V3_ANA)
+    j_throat = new JST_SH1_0_6P_package
+    j_throat.p1 ~ power_ana.hv
+    j_throat.p2 ~ mux_a.C11     # CH_REGISTER
+    j_throat.p3 ~ mux_a.C12     # CH_THROAT_A
+    j_throat.p4 ~ mux_a.C13     # CH_THROAT_GS
+    j_throat.p5 ~ mux_a.C14     # CH_SLIVER_L
+    j_throat.p6 ~ mux_a.C15     # CH_SLIVER_R
+
+    # J9: LH Pinky Carrier Plate (4 keys + 3V3_ANA + GND)
+    j_lp = new JST_SH1_0_6P_package
+    j_lp.p1 ~ power_ana.hv
+    j_lp.p2 ~ mux_b.C0          # CH_LP_E_B
+    j_lp.p3 ~ mux_b.C1          # CH_LP_FS_CS
+    j_lp.p4 ~ mux_b.C2          # CH_LP_F_C
+    j_lp.p5 ~ mux_b.C3          # CH_LP_GS_DS
+    j_lp.p6 ~ power_ana.lv
+
+    # J10: RH Pinky Carrier Plate (4 keys + 3V3_ANA + GND)
+    j_rp = new JST_SH1_0_6P_package
+    j_rp.p1 ~ power_ana.hv
+    j_rp.p2 ~ mux_b.C4          # CH_RP_E_B
+    j_rp.p3 ~ mux_b.C5          # CH_RP_FS_CS
+    j_rp.p4 ~ mux_b.C6          # CH_RP_F_C
+    j_rp.p5 ~ mux_b.C7          # CH_RP_GS_DS
+    j_rp.p6 ~ power_ana.lv

@@ -1,0 +1,177 @@
+#pragma experiment("BRIDGE_CONNECT")
+
+import Resistor, Capacitor, ElectricPower, Electrical
+
+from "parts/Korean_Hroparts_Elec_TYPE_C_31_M_12/Korean_Hroparts_Elec_TYPE_C_31_M_12.ato" import Korean_Hroparts_Elec_TYPE_C_31_M_12_package
+from "parts/TPOWER_TP4056/TPOWER_TP4056.ato" import TPOWER_TP4056_package
+from "parts/Silergy_Corp_SY8089AAAC/Silergy_Corp_SY8089AAAC.ato" import Silergy_Corp_SY8089AAAC_package
+from "parts/SGMICRO_SGM2036_3_3YN5G_TR/SGMICRO_SGM2036_3_3YN5G_TR.ato" import SGMICRO_SGM2036_3_3YN5G_TR_package
+from "parts/Alpha_Omega_Semicon_AO3401A/Alpha_Omega_Semicon_AO3401A.ato" import Alpha_Omega_Semicon_AO3401A_package
+from "parts/MDD_Microdiode_Electronics_SS34/MDD_Microdiode_Electronics_SS34.ato" import MDD_Microdiode_Electronics_SS34_package
+from "parts/Sunlord_MWSA0402S_2R2MT/Sunlord_MWSA0402S_2R2MT.ato" import Sunlord_MWSA0402S_2R2MT_package
+from "parts/JST_S2B_PH_SM4_TB_LF_SN/JST_S2B_PH_SM4_TB_LF_SN.ato" import JST_S2B_PH_SM4_TB_LF_SN_package
+
+
+module SY8089Buck:
+    """Parametric 2A synchronous buck converter (SY8089AAAC, Vfb = 0.6V)."""
+    power_in = new ElectricPower
+    power_out = new ElectricPower
+    enable = new Electrical
+
+    v_out: voltage
+    v_fb = 600mV
+
+    ic = new Silergy_Corp_SY8089AAAC_package
+    inductor = new Sunlord_MWSA0402S_2R2MT_package
+
+    c_in = new Capacitor
+    c_in.capacitance = 10uF +/- 20%
+    c_in.max_voltage = 10V to 25V
+    c_in.package = "0603"
+
+    c_out1 = new Capacitor
+    c_out1.capacitance = 10uF +/- 20%
+    c_out1.max_voltage = 10V to 25V
+    c_out1.package = "0603"
+
+    c_out2 = new Capacitor
+    c_out2.capacitance = 100nF +/- 10%
+    c_out2.max_voltage = 16V to 50V
+    c_out2.package = "0603"
+
+    r_top = new Resistor
+    r_top.package = "0603"
+
+    r_bot = new Resistor
+    r_bot.resistance = 10kohm +/- 1%
+    r_bot.package = "0603"
+
+    # Compiler automatically selects exact E96 top resistor from JLCPCB
+    assert r_top.resistance within ((v_out / v_fb) - 1) * r_bot.resistance +/- 2%
+
+    # Ground & power rails
+    power_in.lv ~ power_out.lv
+    ic.GND ~ power_in.lv
+    ic.IN ~ power_in.hv
+    ic.EN ~ enable
+
+    power_in.hv ~> c_in ~> power_in.lv
+    ic.LX ~ inductor.p1
+    inductor.p2 ~ power_out.hv
+
+    power_out.hv ~> c_out1 ~> power_out.lv
+    power_out.hv ~> c_out2 ~> power_out.lv
+
+    # Feedback divider
+    power_out.hv ~> r_top ~> ic.FB
+    ic.FB ~> r_bot ~> power_out.lv
+
+
+module PowerSubsystem:
+    """USB-C 5V + 1A LiPo charger + load-share + sequenced 3.3V/1.5V/0.9V bucks + quiet analog LDO."""
+    power_3v3_dig = new ElectricPower
+    power_1v5_ddr = new ElectricPower
+    power_0v9_core = new ElectricPower
+    power_3v3_ana = new ElectricPower
+    usb_dp = new Electrical
+    usb_dm = new Electrical
+
+    vbus = new ElectricPower
+    vbat = new ElectricPower
+    vsys = new ElectricPower
+
+    # Shared ground reference across all power domains
+    vbus.lv ~ vbat.lv
+    vbat.lv ~ vsys.lv
+    vsys.lv ~ power_3v3_dig.lv
+    vsys.lv ~ power_1v5_ddr.lv
+    vsys.lv ~ power_0v9_core.lv
+    vsys.lv ~ power_3v3_ana.lv
+
+    # --- USB-C Receptacle (5V sink with dual 5.1k CC pull-downs) ---
+    usbc = new Korean_Hroparts_Elec_TYPE_C_31_M_12_package
+    r_cc1 = new Resistor; r_cc1.resistance = 5.1kohm +/- 1%; r_cc1.package = "0603"
+    r_cc2 = new Resistor; r_cc2.resistance = 5.1kohm +/- 1%; r_cc2.package = "0603"
+
+    usbc.VBUS ~ vbus.hv
+    usbc.GND ~ vbus.lv
+    usbc.SHELL ~ vbus.lv
+    usbc.CC1 ~> r_cc1 ~> vbus.lv
+    usbc.CC2 ~> r_cc2 ~> vbus.lv
+    usbc.DP1 ~ usb_dp
+    usbc.DP2 ~ usb_dp
+    usbc.DN1 ~ usb_dm
+    usbc.DN2 ~ usb_dm
+
+    # --- TP4056 LiPo Charger (1A charge via 1.2k PROG resistor) + JST-PH Header ---
+    charger = new TPOWER_TP4056_package
+    j_bat = new JST_S2B_PH_SM4_TB_LF_SN_package
+    r_prog = new Resistor; r_prog.resistance = 1.2kohm +/- 1%; r_prog.package = "0603"
+    c_vbus = new Capacitor; c_vbus.capacitance = 10uF +/- 20%; c_vbus.max_voltage = 10V to 25V; c_vbus.package = "0603"
+    c_vbat = new Capacitor; c_vbat.capacitance = 10uF +/- 20%; c_vbat.max_voltage = 10V to 25V; c_vbat.package = "0603"
+
+    charger.VCC ~ vbus.hv
+    charger.CE ~ vbus.hv
+    charger.GND ~ vbus.lv
+    charger.TEMP ~ vbus.lv
+    charger.BAT ~ vbat.hv
+    charger.PROG ~> r_prog ~> vbus.lv
+    vbus.hv ~> c_vbus ~> vbus.lv
+    vbat.hv ~> c_vbat ~> vbat.lv
+
+    j_bat.p1 ~ vbat.hv
+    j_bat.p2 ~ vbat.lv
+
+    # --- Power-Path Load Sharing (SS34 Schottky + AO3401A P-MOSFET) ---
+    d_usb = new MDD_Microdiode_Electronics_SS34_package
+    q_bat = new Alpha_Omega_Semicon_AO3401A_package
+    r_gate_pd = new Resistor; r_gate_pd.resistance = 100kohm +/- 1%; r_gate_pd.package = "0603"
+
+    vbus.hv ~ d_usb.A
+    d_usb.K ~ vsys.hv
+    vbus.hv ~ q_bat.G
+    q_bat.G ~> r_gate_pd ~> vbus.lv
+    vbat.hv ~ q_bat.D
+    vsys.hv ~ q_bat.S
+
+    # --- Buck 1: +3V3_DIG (starts immediately from VSYS) ---
+    buck_3v3 = new SY8089Buck
+    buck_3v3.v_out = 3.3V
+    buck_3v3.power_in ~ vsys
+    buck_3v3.power_out ~ power_3v3_dig
+    r_en33 = new Resistor; r_en33.resistance = 100kohm +/- 1%; r_en33.package = "0603"
+    vsys.hv ~> r_en33 ~> buck_3v3.enable
+
+    # --- Buck 2: +1V5_DDR (RC-delayed after +3V3_DIG) ---
+    buck_1v5 = new SY8089Buck
+    buck_1v5.v_out = 1.5V
+    buck_1v5.power_in ~ vsys
+    buck_1v5.power_out ~ power_1v5_ddr
+    r_seq15 = new Resistor; r_seq15.resistance = 10kohm +/- 1%; r_seq15.package = "0603"
+    c_seq15 = new Capacitor; c_seq15.capacitance = 100nF +/- 10%; c_seq15.max_voltage = 16V to 50V; c_seq15.package = "0603"
+    power_3v3_dig.hv ~> r_seq15 ~> buck_1v5.enable
+    buck_1v5.enable ~> c_seq15 ~> vsys.lv
+
+    # --- Buck 3: +0V9_CORE (RC-delayed after +1V5_DDR) ---
+    buck_0v9 = new SY8089Buck
+    buck_0v9.v_out = 0.9V
+    buck_0v9.power_in ~ vsys
+    buck_0v9.power_out ~ power_0v9_core
+    r_seq09 = new Resistor; r_seq09.resistance = 10kohm +/- 1%; r_seq09.package = "0603"
+    c_seq09 = new Capacitor; c_seq09.capacitance = 100nF +/- 10%; c_seq09.max_voltage = 16V to 50V; c_seq09.package = "0603"
+    power_1v5_ddr.hv ~> r_seq09 ~> buck_0v9.enable
+    buck_0v9.enable ~> c_seq09 ~> vsys.lv
+
+    # --- Quiet Analog Rail: SGM2036-3.3 LDO (+3V3_ANA for sensors & ES8388) ---
+    ldo_ana = new SGMICRO_SGM2036_3_3YN5G_TR_package
+    c_ana_in = new Capacitor; c_ana_in.capacitance = 10uF +/- 20%; c_ana_in.max_voltage = 10V to 25V; c_ana_in.package = "0603"
+    c_ana_out = new Capacitor; c_ana_out.capacitance = 10uF +/- 20%; c_ana_out.max_voltage = 10V to 25V; c_ana_out.package = "0603"
+    c_ana_hf = new Capacitor; c_ana_hf.capacitance = 100nF +/- 10%; c_ana_hf.max_voltage = 16V to 50V; c_ana_hf.package = "0603"
+
+    ldo_ana.IN ~ vsys.hv
+    ldo_ana.EN ~ vsys.hv
+    ldo_ana.GND ~ vsys.lv
+    ldo_ana.OUT ~ power_3v3_ana.hv
+    vsys.hv ~> c_ana_in ~> vsys.lv
+    power_3v3_ana.hv ~> c_ana_out ~> power_3v3_ana.lv
+    power_3v3_ana.hv ~> c_ana_hf ~> power_3v3_ana.lv

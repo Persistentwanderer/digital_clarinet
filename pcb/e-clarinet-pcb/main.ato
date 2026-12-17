@@ -1,0 +1,39 @@
+from "power.ato" import PowerSubsystem
+from "sensor_frontend.ato" import SensorFrontend
+from "t113_core.ato" import T113Core
+from "audio_es8388.ato" import AudioStage
+
+
+module EClarinetSpineBoard:
+    """Option B Standalone Electronic Clarinet Mainboard (160 x 28 mm, 4-Layer JLCPCB)."""
+    power = new PowerSubsystem
+    sensors = new SensorFrontend
+    dsp = new T113Core
+    audio = new AudioStage
+
+    # --- Distribute Power Rails ---
+    sensors.power_dig ~ power.power_3v3_dig
+    sensors.power_ana ~ power.power_3v3_ana
+
+    dsp.power_3v3 ~ power.power_3v3_dig
+    dsp.power_1v5 ~ power.power_1v5_ddr
+    dsp.power_0v9 ~ power.power_0v9_core
+
+    audio.power_dig ~ power.power_3v3_dig
+    audio.power_ana ~ power.power_3v3_ana
+
+    # --- USB-C Native MIDI / WebSerial -> ESP32-S3 ---
+    power.usb_dp ~ sensors.usb_dp
+    power.usb_dm ~ sensors.usb_dm
+
+    # --- 2 Mbps COBS 26-Channel Sensor Bridge (ESP32-S3 UART1 <-> T113-S3 UART3) ---
+    sensors.cobs_tx ~ dsp.uart3_rx
+    sensors.cobs_rx ~ dsp.uart3_tx
+
+    # --- 48 kHz / 24-bit I2S1 + I2C2 Audio Link (T113-S3 <-> ES8388) ---
+    dsp.i2s_mclk ~ audio.i2s_mclk
+    dsp.i2s_lrck ~ audio.i2s_lrck
+    dsp.i2s_bclk ~ audio.i2s_bclk
+    dsp.i2s_din  ~ audio.i2s_din
+    dsp.i2s_dout ~ audio.i2s_dout
+    dsp.i2c_aud  ~ audio.i2c

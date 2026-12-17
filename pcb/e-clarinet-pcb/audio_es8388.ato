@@ -1,0 +1,73 @@
+#pragma experiment("BRIDGE_CONNECT")
+
+import Resistor, Capacitor, ElectricPower, Electrical, I2C
+
+from "parts/Everest_Semiconductor_ES8388/Everest_Semiconductor_ES8388.ato" import Everest_Semiconductor_ES8388_package
+from "parts/Sunlord_GZ2012D101TF/Sunlord_GZ2012D101TF.ato" import Sunlord_GZ2012D101TF_package
+from "parts/SHOU_HAN_PJ_320A/SHOU_HAN_PJ_320A.ato" import SHOU_HAN_PJ_320A_package
+
+
+module AudioStage:
+    """ES8388 24-bit I2S audio stage with ferrite-filtered analog power and 3.5mm TRS jack."""
+    power_dig = new ElectricPower
+    power_ana = new ElectricPower
+
+    i2s_mclk = new Electrical
+    i2s_lrck = new Electrical
+    i2s_bclk = new Electrical
+    i2s_din  = new Electrical
+    i2s_dout = new Electrical
+    i2c      = new I2C
+
+    power_dig.lv ~ power_ana.lv
+
+    codec = new Everest_Semiconductor_ES8388_package
+    fb_avdd = new Sunlord_GZ2012D101TF_package
+    jack = new SHOU_HAN_PJ_320A_package
+
+    # --- Ferrite-Isolated Analog Supply & Digital Supply ---
+    avdd_filt = new Electrical
+    power_ana.hv ~ fb_avdd.p1
+    fb_avdd.p2 ~ avdd_filt
+
+    c_avdd1 = new Capacitor; c_avdd1.capacitance = 10uF +/- 20%; c_avdd1.max_voltage = 10V to 25V; c_avdd1.package = "0603"
+    c_avdd2 = new Capacitor; c_avdd2.capacitance = 100nF +/- 10%; c_avdd2.max_voltage = 16V to 50V; c_avdd2.package = "0603"
+    c_dvdd  = new Capacitor; c_dvdd.capacitance = 100nF +/- 10%; c_dvdd.max_voltage = 16V to 50V; c_dvdd.package = "0603"
+
+    codec.AVDD ~ avdd_filt
+    codec.DVDD ~ power_dig.hv
+    codec.PVDD ~ power_dig.hv
+    codec.DGND ~ power_dig.lv
+    codec.AGND ~ power_ana.lv
+    codec.EP ~ power_ana.lv
+    avdd_filt ~> c_avdd1 ~> power_ana.lv
+    avdd_filt ~> c_avdd2 ~> power_ana.lv
+    power_dig.hv ~> c_dvdd ~> power_dig.lv
+
+    # --- Reference Decoupling (VMID / VREF) ---
+    c_vmid = new Capacitor; c_vmid.capacitance = 10uF +/- 20%; c_vmid.max_voltage = 10V to 25V; c_vmid.package = "0603"
+    c_vref = new Capacitor; c_vref.capacitance = 100nF +/- 10%; c_vref.max_voltage = 16V to 50V; c_vref.package = "0603"
+    codec.VMID ~> c_vmid ~> power_ana.lv
+    codec.VREF ~> c_vref ~> power_ana.lv
+
+    # --- Digital I2S & I2C Control (CE=GND locks I2C address to 0x10) ---
+    codec.CE ~ power_dig.lv
+    codec.MCLK ~ i2s_mclk
+    codec.LRCK ~ i2s_lrck
+    codec.SCLK ~ i2s_bclk
+    codec.ASDOUT ~ i2s_din
+    codec.DSDIN ~ i2s_dout
+    codec.CCLK ~ i2c.scl.line
+    codec.CDATA ~ i2c.sda.line
+
+    # --- AC-Coupled Stereo Headphone Output (100uF + 10k anti-pop) -> 3.5mm TRS ---
+    c_out_l = new Capacitor; c_out_l.capacitance = 100uF +/- 20%; c_out_l.max_voltage = 10V to 16V; c_out_l.package = "0805"
+    c_out_r = new Capacitor; c_out_r.capacitance = 100uF +/- 20%; c_out_r.max_voltage = 10V to 16V; c_out_r.package = "0805"
+    r_pop_l = new Resistor; r_pop_l.resistance = 10kohm +/- 5%; r_pop_l.package = "0603"
+    r_pop_r = new Resistor; r_pop_r.resistance = 10kohm +/- 5%; r_pop_r.package = "0603"
+
+    codec.LOUT1 ~> c_out_l ~> jack.L
+    codec.ROUT1 ~> c_out_r ~> jack.R
+    jack.L ~> r_pop_l ~> power_ana.lv
+    jack.R ~> r_pop_r ~> power_ana.lv
+    jack.GND ~ power_ana.lv
