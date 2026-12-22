@@ -53,7 +53,7 @@ jobs:
       - name: Validate external.desc, DTS symlink, and shell scripts
         run: |
           test -s os/t113-s3/br2-external/external.desc
-          test -L os/t113-s3/br2-external/board/eclarinet/dts/allwinner/sun8i-t113s-eclarinet.dts
+          test -L os/t113-s3/sun8i-t113s-eclarinet.dts
           test -s os/t113-s3/br2-external/board/eclarinet/dts/allwinner/sun8i-t113s-eclarinet.dts
           sh -n os/t113-s3/br2-external/board/eclarinet/post-build.sh
           sh -n os/t113-s3/br2-external/board/eclarinet/overlay/etc/init.d/S50audio-mixer

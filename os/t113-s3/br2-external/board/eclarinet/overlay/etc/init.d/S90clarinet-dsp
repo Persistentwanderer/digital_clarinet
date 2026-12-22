@@ -5,7 +5,7 @@ DAEMON=/usr/bin/clarinet-dsp
 PIDFILE=/run/clarinet-dsp.pid
 LOGFILE=/tmp/clarinet-dsp.log
 UART_DEV=/dev/ttyS1
-UART_BAUD=1500000   # Matches 24 MHz CLK_APB1 (0.00% error); raise to 2000000 once APB1 is scaled
+UART_BAUD=2000000
 ALSA_DEV=hw:0,0
 
 case "$1" in

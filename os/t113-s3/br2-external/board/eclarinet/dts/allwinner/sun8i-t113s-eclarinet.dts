@@ -1,1 +1,297 @@
-../../../../../sun8i-t113s-eclarinet.dts
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Device Tree for Custom Standalone Electronic Clarinet (Option B Mainboard)
+ * SoC:   Allwinner T113-S3 (Dual Cortex-A7 + 128 MB internal DDR3)
+ * Audio: Everest ES8388 on I2S1 (PG11-PG15) + TWI2 (PE12/PE13, addr 0x10)
+ * Link:  ESP32-S3 Mode B COBS sensor stream on UART3 (PB6/PB7)
+ * Debug: Linux serial console on UART4 (PB2/PB3, 115200n8)
+ * Boot:  microSD on SMHC0 (PF0-PF6)
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/leds/common.h>
+#include "sun8i-t113s.dtsi"
+
+/ {
+	model = "E-Clarinet Option B (Allwinner T113-S3)";
+	compatible = "eclarinet,t113s-option-b", "allwinner,sun8i-t113s";
+
+	aliases {
+		serial0 = &uart4;	/* Linux U-Boot / kernel debug console (PB2/PB3) */
+		serial1 = &uart3;	/* ESP32-S3 high-speed COBS sensor link (PB6/PB7) */
+		i2c2 = &i2c2;		/* ES8388 codec control bus (PE12/PE13) */
+		mmc0 = &mmc0;		/* microSD boot & soundbank storage (PF0-PF6) */
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+		/*
+		 * Isolate CPU1 exclusively for the real-time C++ clarinet DSP thread
+		 * and keep rootfs read-only so sudden LiPo cutoffs cannot corrupt SD.
+		 */
+		bootargs = "console=ttyS0,115200 root=/dev/mmcblk0p2 ro rootwait isolcpus=1 nohz_full=1 rcu_nocbs=1";
+	};
+
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0x40000000 0x08000000>; /* 128 MB internal SiP DDR3 */
+	};
+
+	/* --- Fixed Power Tree Matching power.ato --- */
+
+	reg_vsys: regulator-vsys {
+		compatible = "regulator-fixed";
+		regulator-name = "vsys";
+		regulator-min-microvolt = <3700000>;
+		regulator-max-microvolt = <5000000>;
+		regulator-always-on;
+	};
+
+	reg_vcc_3v3_dig: regulator-3v3-dig {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc-3v3-dig";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		vin-supply = <&reg_vsys>;
+		regulator-always-on;
+	};
+
+	reg_vcc_3v3_ana: regulator-3v3-ana {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc-3v3-ana";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		vin-supply = <&reg_vsys>;
+		regulator-always-on;
+	};
+
+	reg_vcc_core: regulator-0v9-core {
+		compatible = "regulator-fixed";
+		regulator-name = "vdd-core-0v9";
+		regulator-min-microvolt = <900000>;
+		regulator-max-microvolt = <900000>;
+		vin-supply = <&reg_vsys>;
+		regulator-always-on;
+	};
+
+	/* --- Status LED (PB4) --- */
+
+	leds {
+		compatible = "gpio-leds";
+
+		led-status {
+			label = "eclarinet:green:status";
+			function = LED_FUNCTION_HEARTBEAT;
+			color = <LED_COLOR_ID_GREEN>;
+			gpios = <&pio 1 4 GPIO_ACTIVE_HIGH>; /* PB4 */
+			linux,default-trigger = "heartbeat";
+		};
+	};
+
+	/* --- ASoC Audio Card: T113-S3 I2S1 <-> ES8388 (48 kHz / 24-bit) --- */
+
+	sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "E-Clarinet ES8388";
+		simple-audio-card,format = "i2s";
+		simple-audio-card,bitclock-master = <&sound_cpu>;
+		simple-audio-card,frame-master = <&sound_cpu>;
+		simple-audio-card,mclk-fs = <256>; /* 12.288 MHz MCLK on PG11 @ 48 kHz */
+
+		simple-audio-card,widgets =
+			"Headphone", "Headphone Jack",
+			"Line", "Line In";
+		simple-audio-card,routing =
+			"Headphone Jack", "LOUT1",
+			"Headphone Jack", "ROUT1",
+			"LINPUT1", "Line In",
+			"RINPUT1", "Line In";
+
+		sound_cpu: simple-audio-card,cpu {
+			sound-dai = <&i2s1>;
+		};
+
+		sound_codec: simple-audio-card,codec {
+			sound-dai = <&es8388>;
+		};
+	};
+};
+
+/* --- Core Clocks & CPU Supplies --- */
+
+&dcxo {
+	clock-frequency = <24000000>;
+};
+
+&cpu0 {
+	cpu-supply = <&reg_vcc_core>;
+};
+
+&cpu1 {
+	cpu-supply = <&reg_vcc_core>;
+};
+
+/* --- Pin Controller Supplies & Board-Local Pinmux Nodes --- */
+
+&pio {
+	vcc-pb-supply = <&reg_vcc_3v3_dig>;
+	vcc-pc-supply = <&reg_vcc_3v3_dig>;
+	vcc-pd-supply = <&reg_vcc_3v3_dig>;
+	vcc-pe-supply = <&reg_vcc_3v3_dig>;
+	vcc-pf-supply = <&reg_vcc_3v3_dig>;
+	vcc-pg-supply = <&reg_vcc_3v3_dig>;
+
+	/*
+	 * Define board-local pinctrl nodes so this DTS compiles cleanly on both
+	 * Linux 6.6 LTS and 6.12+/6.18+ without depending on upstream node labels.
+	 */
+	uart4_pb_pins_eclarinet: uart4-pb-pins-eclarinet {
+		pins = "PB2", "PB3";
+		function = "uart4";
+	};
+
+	i2c2_pe_pins_eclarinet: i2c2-pe-pins-eclarinet {
+		pins = "PE12", "PE13";
+		function = "i2c2";
+		bias-pull-up;
+	};
+
+	i2s1_pg_clks_pins: i2s1-pg-clks-pins {
+		pins = "PG11", "PG12", "PG13"; /* MCLK, LRCK, BCLK */
+		function = "i2s1";
+		drive-strength = <20>;
+	};
+
+	i2s1_pg_din_pin: i2s1-pg-din-pin {
+		pins = "PG14"; /* DIN0 <- ES8388 ASDOUT */
+		function = "i2s1_din";
+		drive-strength = <20>;
+	};
+
+	i2s1_pg_dout_pin: i2s1-pg-dout-pin {
+		pins = "PG15"; /* DOUT0 -> ES8388 DSDIN */
+		function = "i2s1_dout";
+		drive-strength = <20>;
+	};
+};
+
+/* --- SMHC0: microSD Boot & Clarinet Soundbank Storage (PF0-PF6) --- */
+
+&mmc0 {
+	pinctrl-0 = <&mmc0_pins>;
+	pinctrl-names = "default";
+	vmmc-supply = <&reg_vcc_3v3_dig>;
+	cd-gpios = <&pio 5 6 GPIO_ACTIVE_LOW>; /* PF6 */
+	bus-width = <4>;
+	disable-wp;
+	status = "okay";
+};
+
+/* --- I2S1: 24-bit 48 kHz Digital Audio Bus to ES8388 (PG11-PG15) --- */
+
+&i2s1 {
+	pinctrl-0 = <&i2s1_pg_clks_pins>, <&i2s1_pg_din_pin>, <&i2s1_pg_dout_pin>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+/* --- TWI2 (I2C2): Everest ES8388 Audio Codec Control (PE12/PE13) --- */
+
+&i2c2 {
+	pinctrl-0 = <&i2c2_pe_pins_eclarinet>;
+	pinctrl-names = "default";
+	clock-frequency = <100000>;
+	status = "okay";
+
+	es8388: audio-codec@10 {
+		compatible = "everest,es8388", "everest,es8328";
+		reg = <0x10>; /* CE pin tied to GND -> 0x10 */
+		#sound-dai-cells = <0>;
+		clocks = <&ccu CLK_I2S1>;
+		clock-names = "mclk";
+		AVDD-supply = <&reg_vcc_3v3_ana>;
+		HPVDD-supply = <&reg_vcc_3v3_ana>;
+		DVDD-supply = <&reg_vcc_3v3_dig>;
+		PVDD-supply = <&reg_vcc_3v3_dig>;
+		status = "okay";
+	};
+};
+
+/* --- UART3: High-Speed COBS Sensor Telemetry from ESP32-S3 (PB6/PB7) --- */
+
+&uart3 {
+	pinctrl-0 = <&uart3_pb_pins>;
+	pinctrl-names = "default";
+	/* UART3 and the console share APB1. Request a 32 MHz parent clock
+	 * for the 16x UART divider. Verify the rounded rate during bring-up. */
+	assigned-clocks = <&ccu CLK_APB1>;
+	assigned-clock-parents = <&ccu CLK_PLL_PERIPH0>;
+	assigned-clock-rates = <32000000>;
+	current-speed = <2000000>;
+	status = "okay";
+};
+
+/* --- UART4: Linux U-Boot & Kernel Serial Console (PB2/PB3) --- */
+
+&uart4 {
+	current-speed = <115200>;
+	pinctrl-0 = <&uart4_pb_pins_eclarinet>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+/* --- USB0 DRD: Peripheral Gadget Mode (SSH / Soundbank Transfer / FEL) --- */
+
+&usb_otg {
+	dr_mode = "peripheral";
+	status = "okay";
+};
+
+&usbphy {
+	status = "okay";
+};
+
+/* --- Hardware Watchdog --- */
+
+&wdt {
+	status = "okay";
+};
+
+/* --- Explicitly Disable Unused Internal Audio / Display Subsystems --- */
+
+/* Linux 6.12 has no T113 CSI, TV encoder, analog codec or I2S0
+ * nodes. Leave those blocks uninstantiated and their pins unclaimed. */
+&de {
+	status = "disabled";
+};
+
+&dsi {
+	status = "disabled";
+};
+
+&tcon_lcd0 {
+	status = "disabled";
+};
+
+&tcon_tv0 {
+	status = "disabled";
+};
+
+&dmic {
+	status = "disabled";
+};
+
+&tcon_top {
+	status = "disabled";
+};
+
+&i2s2 {
+	status = "disabled";
+};
+
+&uart0 {
+	/* Shares PF2/PF4 with SMHC0 microSD */
+	status = "disabled";
+};
