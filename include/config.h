@@ -91,7 +91,7 @@ struct CalibConfig {
   float bite_deadzone     = 0.04f;
   float bite_bend_cents   = 100.0f;  // +/- 1 semitone max bite bend
 
-  uint16_t debounce_ms    = 18;      // Gordophone break settling window
+  uint16_t debounce_ms    = 12;      // Gordophone break settling window
   uint32_t idle_sleep_sec = 900;     // 15-minute inactivity auto-sleep timeout
   float ema_alpha         = 0.25f;   // ~3-4 ms time constant @ 1 kHz
   bool phase1_only        = false;   // true = Breath + Bite bench mode
@@ -109,7 +109,7 @@ inline CalibConfig makeDefaultConfig() {
   // Breath sensor XGZP6847A (0.2 V - 2.7 V)
   cfg.open_mv[CH_BREATH]   = 250;
   cfg.closed_mv[CH_BREATH] = 2600;
-  // Optical tone holes (ON - OFF differential mV: higher when finger covers hole)
+  // Optical tone holes (OFF - ON differential mV: higher when finger covers hole)
   for (uint8_t ch = CH_HOLE_THUMB; ch <= CH_HOLE_R3; ++ch) {
     cfg.open_mv[ch]   = 40;
     cfg.closed_mv[ch] = 950;

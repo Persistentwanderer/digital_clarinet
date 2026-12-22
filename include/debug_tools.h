@@ -105,7 +105,7 @@ class DebugTools {
       int off_mv = 0, on_mv = 0;
       sensors.readOpticalPair(h, off_mv, on_mv);
       Serial.printf("  %-8s OFF=%4dmV  ON=%4dmV  DIFF=%4dmV\n",
-                    channelName(CH_HOLE_THUMB + h), off_mv, on_mv, on_mv - off_mv);
+                    channelName(CH_HOLE_THUMB + h), off_mv, on_mv, off_mv - on_mv);
     }
   }
 

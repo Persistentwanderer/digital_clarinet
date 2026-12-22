@@ -7,6 +7,7 @@
 #include "midi_output.h"
 #include "power_manager.h"
 #include "sensor_bus.h"
+#include "serial_command.h"
 #include "storage_backend.h"
 
 #ifdef ESP32
@@ -31,8 +32,7 @@ class SensorNvsStorage : public StorageBackend {
     return true;
   }
   bool save(const CalibConfig&) override {
-    sensors.saveToNVS();
-    return true;
+    return sensors.saveToNVS();
   }
 };
 
@@ -55,8 +55,21 @@ static uint64_t monotonic_us = 0;
 static bool stream_to_configurator = false;
 
 void handleSerialCommands() {
-  if (!Serial.available()) return;
-  String cmd = Serial.readStringUntil('\n');
+  // A partial USB command must never stall the 1 kHz sensor loop.
+  static SerialCommand receiver;
+  auto result = SerialCommand::Result::pending;
+  for (int budget = 132; budget && Serial.available(); --budget) {
+    const int byte = Serial.read();
+    if (byte < 0) return;
+    result = receiver.push(static_cast<uint8_t>(byte));
+    if (result != SerialCommand::Result::pending) break;
+  }
+  if (result == SerialCommand::Result::pending) return;
+  if (result == SerialCommand::Result::invalid) {
+    Serial.println("ERR:INVALID_LINE");
+    return;
+  }
+  String cmd(receiver.text());
   cmd.trim();
   if (cmd.isEmpty()) return;
 
@@ -86,29 +99,65 @@ void handleSerialCommands() {
     dbg.log_midi = (cmd.substring(9).toInt() != 0);
     Serial.printf("OK:LOG_MIDI=%d\n", dbg.log_midi ? 1 : 0);
   } else if (cmd.startsWith("PHASE1:")) {
+    config_dirty = true;
+    sleep_mgr.markConfigDirty();
     cfg.phase1_only = (cmd.substring(7).toInt() != 0);
     Serial.printf("OK:PHASE1=%d\n", cfg.phase1_only ? 1 : 0);
   } else if (cmd.startsWith("SIM:")) {
-    const int comma = cmd.indexOf(',');
-    if (comma > 4) {
-      dbg.sim_note   = static_cast<uint8_t>(cmd.substring(4, comma).toInt());
-      dbg.sim_breath = cmd.substring(comma + 1).toFloat();
+    int note;
+    float pressure;
+    char extra;
+    if (std::sscanf(cmd.c_str(), "SIM:%d,%f %c", &note, &pressure, &extra) != 2 ||
+        note < 0 || note > 127 || !std::isfinite(pressure) || pressure < 0 || pressure > 1) {
+      Serial.println("ERR:BAD_SIM");
+    } else {
+      dbg.sim_note = static_cast<uint8_t>(note);
+      dbg.sim_breath = pressure;
       dbg.sim_enabled = true;
       Serial.printf("OK:SIM note=%u breath=%.2f\n", dbg.sim_note, dbg.sim_breath);
     }
   } else if (cmd == "SIM_OFF") {
     dbg.sim_enabled = false;
     Serial.println("OK:SIM_OFF");
-  } else if (cmd.startsWith("CAL_OPEN:")) {
-    sensors.captureEndpoint(cmd.substring(9).toInt(), false);
-  } else if (cmd.startsWith("CAL_CLOSED:")) {
-    sensors.captureEndpoint(cmd.substring(11).toInt(), true);
+  } else if (cmd.startsWith("CAL_OPEN:") || cmd.startsWith("CAL_CLOSED:")) {
+    char* end;
+    const char* arg = cmd.c_str() + cmd.indexOf(':') + 1;
+    const long ch = std::strtol(arg, &end, 10);
+    if (end == arg || *end || ch < 0 || ch >= NUM_CHANNELS) {
+      Serial.println("ERR:BAD_CHANNEL");
+      return;
+    }
+    sensors.captureEndpoint(ch, cmd.startsWith("CAL_CLOSED:"));
+    config_dirty = true;
+    sleep_mgr.markConfigDirty();
   } else if (cmd.startsWith("SET_GAMMA:")) {
-    cfg.breath_gamma = cmd.substring(10).toFloat();
-  } else if (cmd.startsWith("SET_DEBOUNCE:")) {
-    cfg.debounce_ms = static_cast<uint16_t>(cmd.substring(13).toInt());
+    char* end;
+    const char* arg = cmd.c_str() + 10;
+    const float gamma = std::strtof(arg, &end);
+    if (end == arg || *end || !std::isfinite(gamma)) {
+      Serial.println("ERR:BAD_GAMMA");
+      return;
+    }
+    cfg.breath_gamma = std::clamp(gamma, 0.3f, 4.0f);
+    config_dirty = true;
+    sleep_mgr.markConfigDirty();
   } else if (cmd.startsWith("SET_MODE:")) {
-    cfg.output_mode = static_cast<OutputMode>(cmd.substring(9).toInt());
+    if (cmd != "SET_MODE:0" && cmd != "SET_MODE:1") {
+      Serial.println("ERR:BAD_MODE");
+      return;
+    }
+    const auto mode = cmd == "SET_MODE:1" ? OutputMode::COBS_TELEMETRY : OutputMode::STANDARD_MIDI;
+    if (mode != cfg.output_mode) {
+      // Release a held note on the old transport before switching.
+      PitchResult pitch{};
+      pitch.pitch_bend = 8192;
+      const auto release = breath.update(0, 0, false, cfg, millis());
+      router.dispatch(release, pitch, sensors.normalized(), cfg, micros(), stream_to_configurator, false);
+      cfg.output_mode = mode;
+      config_dirty = true;
+      sleep_mgr.markConfigDirty();
+    }
+    Serial.printf("OK:MODE=%u\n", static_cast<unsigned>(mode));
   } else if (cmd == "STREAM:1") {
     stream_to_configurator = true;
   } else if (cmd == "STREAM:0") {
@@ -116,9 +165,6 @@ void handleSerialCommands() {
   } else if (cmd == "ZERO_BREATH") {
     const float zero = sensors.readAutoZeroBreathMv();
     Serial.printf("OK:ZERO_BREATH=%.1fmV\n", zero);
-  } else if (cmd == "SAVE_NVS") {
-    sensors.saveToNVS();
-    Serial.println("OK:SAVED");
   } else {
     Serial.println("ERR:UNKNOWN_CMD (type HELP)");
   }

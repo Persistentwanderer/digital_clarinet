@@ -6,6 +6,7 @@
 #include "fingering_engine.h"
 #include "power_manager.h"
 #include "storage_backend.h"
+#include "serial_command.h"
 #include "telemetry_cobs.h"
 
 using namespace eclarinet;
@@ -20,6 +21,28 @@ struct MockSleepHooks : public SleepHooks {
   void enterDeepSleep() override { ++sleep_calls; }
 };
 
+void test_serial_command_framing() {
+  SerialCommand parser;
+  using Result = SerialCommand::Result;
+  uint8_t raw[32] = "SET_DEBOUNCE 13";
+  const auto n = std::strlen(reinterpret_cast<char*>(raw));
+  writeLE16(raw + n, crc16Ccitt(raw, n));
+  for (int corrupt = 0; corrupt <= 1; ++corrupt) {
+    raw[n] ^= corrupt;
+    uint8_t frame[40];
+    const auto len = cobsEncode(raw, n + 2, frame);
+    TEST_ASSERT_TRUE(parser.push(0) == Result::pending);
+    for (size_t i = 0; i < len; ++i) TEST_ASSERT_TRUE(parser.push(frame[i]) == Result::pending);
+    TEST_ASSERT_TRUE(parser.push(0) == (corrupt ? Result::invalid : Result::ready));
+    if (!corrupt) TEST_ASSERT_EQUAL_STRING("SET_DEBOUNCE 13", parser.text());
+  }
+  for (int i = 0; i < 200; ++i) parser.push('x');
+  TEST_ASSERT_TRUE(parser.push('\n') == Result::invalid);
+  for (char c : "DUMP_CONFIG") if (c) parser.push(c);
+  TEST_ASSERT_TRUE(parser.push('\n') == Result::ready);
+  TEST_ASSERT_EQUAL_STRING("DUMP_CONFIG", parser.text());
+}
+
 void test_command_protocol_parsing_and_clamping() {
   CalibConfig cfg = makeDefaultConfig();
   InMemoryStorageBackend storage;
@@ -28,6 +51,13 @@ void test_command_protocol_parsing_and_clamping() {
   for (uint8_t i = 0; i < NUM_CHANNELS; ++i) raw_mv[i] = static_cast<uint16_t>(500 + i * 20);
   bool dirty = false;
   char resp[256];
+
+  for (const char* command : {"SET_DEBOUNCE 12ms", "SET_HYST 2 nan 0.7",
+                              "SET_HYST 2 0.1 inf", "SET_BREATH_CURVE 0 1 2junk"}) {
+    TEST_ASSERT_TRUE(proc.process(command, cfg, raw_mv, &storage, dirty, resp, sizeof(resp)));
+    TEST_ASSERT_EQUAL_INT(0, std::strncmp(resp, "ERR:", 4));
+    TEST_ASSERT_FALSE(dirty);
+  }
 
   // SET_DEBOUNCE clamping
   TEST_ASSERT_TRUE(proc.process("SET_DEBOUNCE 12", cfg, raw_mv, &storage, dirty, resp, sizeof(resp)));
@@ -240,6 +270,7 @@ void test_breath_curve_deadzone_and_gain() {
 
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_serial_command_framing);
   RUN_TEST(test_command_protocol_parsing_and_clamping);
   RUN_TEST(test_per_channel_hysteresis_and_debounce);
   RUN_TEST(test_cobs_telemetry_roundtrip_and_fuzz);

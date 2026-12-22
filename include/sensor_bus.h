@@ -55,7 +55,7 @@ class SensorBus {
         const int on_mv = analogReadMilliVolts(PIN_MUX_A_SIG);
         digitalWrite(PIN_IR_LED_GATE, LOW);
 
-        raw_mv_[ch_a] = static_cast<uint16_t>(std::max(0, on_mv - off_mv));
+        raw_mv_[ch_a] = static_cast<uint16_t>(std::max(0, off_mv - on_mv));
       } else {
         raw_mv_[ch_a] = analogReadMilliVolts(PIN_MUX_A_SIG);
       }
@@ -106,10 +106,11 @@ class SensorBus {
     }
   }
 
-  void saveToNVS() {
-    prefs_.begin("eclarinet", false);
-    prefs_.putBytes("cfg", cfg_, sizeof(CalibConfig));
+  bool saveToNVS() {
+    if (!prefs_.begin("eclarinet", false)) return false;
+    const bool saved = prefs_.putBytes("cfg", cfg_, sizeof(CalibConfig)) == sizeof(CalibConfig);
     prefs_.end();
+    return saved;
   }
 
   void loadFromNVS() {

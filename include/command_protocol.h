@@ -41,7 +41,7 @@ class CommandProcessor {
       const char* arg = raw_cmd + 13;
       char* end = nullptr;
       const long val = std::strtol(arg, &end, 10);
-      if (end == arg) {
+      if (end == arg || !equalsTrimmed(end, "")) {
         std::snprintf(out_buf, out_size, "ERR:BAD_DEBOUNCE");
         return true;
       }
@@ -56,9 +56,11 @@ class CommandProcessor {
     // 2. SET_HYST <ch> <low> <high>
     if (startsWith(raw_cmd, "SET_HYST ")) {
       int ch = -1;
+      char extra;
       float low = 0.0f;
       float high = 0.0f;
-      if (std::sscanf(raw_cmd + 9, "%d %f %f", &ch, &low, &high) != 3 ||
+      if (std::sscanf(raw_cmd + 9, "%d %f %f %c", &ch, &low, &high, &extra) != 3 ||
+          !std::isfinite(low) || !std::isfinite(high) ||
           ch < 0 || ch >= static_cast<int>(NUM_CHANNELS)) {
         std::snprintf(out_buf, out_size, "ERR:BAD_HYST");
         return true;
@@ -74,10 +76,11 @@ class CommandProcessor {
 
     // 3. SET_BREATH_CURVE <deadzone> <gain> <gamma>
     if (startsWith(raw_cmd, "SET_BREATH_CURVE ")) {
+      char extra;
       float deadzone = 0.0f;
       float gain = 1.0f;
       float gamma = 1.0f;
-      if (std::sscanf(raw_cmd + 17, "%f %f %f", &deadzone, &gain, &gamma) != 3 ||
+      if (std::sscanf(raw_cmd + 17, "%f %f %f %c", &deadzone, &gain, &gamma, &extra) != 3 ||
           !std::isfinite(deadzone) || !std::isfinite(gain) || !std::isfinite(gamma)) {
         std::snprintf(out_buf, out_size, "ERR:BAD_BREATH_CURVE");
         return true;
