@@ -23,7 +23,13 @@ class BreathEngine {
   BreathEvent update(float breath_norm, uint8_t target_note, bool note_changed,
                      const CalibConfig& cfg, uint32_t now_ms) {
     BreathEvent ev{};
-    const float shaped = std::pow(std::clamp(breath_norm, 0.0f, 1.0f), cfg.breath_gamma);
+    const float clamped = std::clamp(breath_norm, 0.0f, 1.0f);
+    float scaled = 0.0f;
+    if (clamped > cfg.breath_deadzone) {
+      const float denom = std::max(0.05f, 1.0f - cfg.breath_deadzone);
+      scaled = std::clamp(((clamped - cfg.breath_deadzone) / denom) * cfg.breath_gain, 0.0f, 1.0f);
+    }
+    const float shaped = std::pow(scaled, cfg.breath_gamma);
     const uint8_t cc2  = static_cast<uint8_t>(std::lround(shaped * 127.0f));
 
     if (!active_) {

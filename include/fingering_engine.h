@@ -37,13 +37,14 @@ class FingeringEngine {
       return {60, semitonesToBend14(bite_semi), 64, false};
     }
 
-    // 1. Dual-threshold hysteresis -> 24-bit key state mask
+    // 1. Dual-threshold per-channel hysteresis -> 24-bit key state mask
     for (uint8_t i = 0; i < NUM_KEY_CHANNELS; ++i) {
-      const float v = norm[i + 2];
+      const uint8_t ch = i + 2;
+      const float v = norm[ch];
       const uint32_t bit = (1UL << i);
-      if (v > CLOSED_THRESH) {
+      if (v > cfg.hyst_high[ch]) {
         current_mask_ |= bit;
-      } else if (v < OPEN_THRESH) {
+      } else if (v < cfg.hyst_low[ch]) {
         current_mask_ &= ~bit;
       }
     }
@@ -108,10 +109,14 @@ class FingeringEngine {
     static constexpr uint32_t B_RP_F  = keyBit(CH_RP_F_C);
     static constexpr uint32_t B_RP_GS = keyBit(CH_RP_GS_DS); // RH pinky G#3 / D#5 (Altissimo vent)
 
-    static constexpr uint32_t LH_ALL    = B_T | B_L1 | B_L2 | B_L3;
-    static constexpr uint32_t RH_ALL    = B_R1 | B_R2 | B_R3;
-    static constexpr uint32_t ALL_HOLES = LH_ALL | RH_ALL;
-    static constexpr uint32_t CORE      = ALL_HOLES | B_REG;
+    static constexpr uint32_t LH_ALL     = B_T | B_L1 | B_L2 | B_L3;
+    static constexpr uint32_t RH_ALL     = B_R1 | B_R2 | B_R3;
+    static constexpr uint32_t ALL_HOLES  = LH_ALL | RH_ALL;
+    static constexpr uint32_t CORE       = ALL_HOLES | B_REG;
+    // Top-down acoustic care masks (ignore lower-joint/pinky keys below governing vent)
+    static constexpr uint32_t UPPER_T_L1 = B_REG | B_T | B_L1;
+    static constexpr uint32_t UPPER_LH2  = B_REG | B_T | B_L1 | B_L2;
+    static constexpr uint32_t UPPER_LH   = B_REG | LH_ALL;
 
     // Ordered most-specific first; explicit care_masks prevent accidental shadowing
     static constexpr BoehmEntry kTable[] = {
@@ -159,24 +164,24 @@ class FingeringEngine {
         // 2. CLARION REGISTER (B4 = 71 .. C6 = 84) + Trills & Alternates
         // =====================================================================
 
-        // C6 (84)
-        {B_REG | B_T | B_L1 | B_T4,              CORE | B_T3 | B_T4, 84}, // B5-C6 side trill (RT 1--|4---)
-        {B_REG | B_T,                            CORE | B_T2 | B_T3 | B_T4 | B_GS, 84}, // Standard C6
+        // C6 (84) — upper column ignores L3, RH, and pinkies
+        {B_REG | B_T | B_L1 | B_T4,              UPPER_LH2 | B_T3 | B_T4, 84}, // B5-C6 side trill (RT 1--|4---)
+        {B_REG | B_T,                            UPPER_LH2 | B_T2 | B_T3 | B_T4 | B_GS, 84}, // Standard C6
 
-        // B5 (83)
-        {B_REG | B_T | B_L1 | B_L2 | B_T3 | B_T4, CORE | B_T3 | B_T4, 83}, // A5-B5 / Bb5-C6 trill
-        {B_REG | B_T | B_L1,                     CORE | B_T3 | B_T4, 83}, // Standard B5
+        // B5 (83) — ignores L3, R3, and pinkies (keeps R1/R2 for forked Bb5 & slur G6)
+        {B_REG | B_T | B_L1 | B_L2 | B_T3 | B_T4, UPPER_LH | B_T3 | B_T4, 83}, // A5-B5 / Bb5-C6 trill
+        {B_REG | B_T | B_L1,                     UPPER_LH2 | B_R1 | B_R2 | B_T3 | B_T4, 83}, // Standard B5
 
         // Bb5 (82) — Side, Sliver, Forked 1-and-1, Forked 1-and-2, G#5-A#5 Trill
-        {B_REG | B_T | B_L1 | B_L2 | B_T4,       CORE | B_T3 | B_T4, 82}, // Side Bb5 (RT 12-|4---)
-        {B_REG | B_T | B_L1 | B_L2 | B_SL,       CORE | B_SL,        82}, // LH Sliver Bb5 (RT 12Eb-|---)
-        {B_REG | B_T | B_L1 | B_R1,              CORE,               82}, // Forked 1-and-1 Bb5 (RT 1--|1--)
-        {B_REG | B_T | B_L1 | B_R2,              CORE,               82}, // Forked 1-and-2 Bb5 (RT 1--|-2-)
+        {B_REG | B_T | B_L1 | B_L2 | B_T4,       UPPER_LH | B_T3 | B_T4, 82}, // Side Bb5 (RT 12-|4---)
+        {B_REG | B_T | B_L1 | B_L2 | B_SL,       UPPER_LH | B_SL,        82}, // LH Sliver Bb5 (RT 12Eb-|---)
+        {B_REG | B_T | B_L1 | B_R1,              UPPER_LH2 | B_R1 | B_R2, 82}, // Forked 1-and-1 Bb5 (RT 1--|1--)
+        {B_REG | B_T | B_L1 | B_R2,              UPPER_LH2 | B_R1 | B_R2, 82}, // Forked 1-and-2 Bb5 (RT 1--|-2-)
         {B_REG | LH_ALL | B_LP_CS | B_T4,        CORE | B_LP_CS | B_T4, 82}, // G#5-A#5 trill
 
-        // A5 (81)
+        // A5 (81) — ignores RH and pinkies
         {B_REG | LH_ALL | B_T4,                  CORE | B_LP_CS | B_T4, 81}, // G5-A5 side trill
-        {B_REG | B_T | B_L1 | B_L2,              CORE | B_T3 | B_T4 | B_SL, 81}, // Standard A5
+        {B_REG | B_T | B_L1 | B_L2,              UPPER_LH | B_T3 | B_T4 | B_SL, 81}, // Standard A5
 
         // G#5 (80) & G5 (79)
         {B_REG | LH_ALL | B_LP_CS,               CORE | B_LP_CS | B_T4, 80}, // G#5
@@ -203,50 +208,52 @@ class FingeringEngine {
 
         // =====================================================================
         // 3. THROAT REGISTER (G4 = 67 .. Bb4 = 70) + Throat Side-Key Trills
+        //    Upper-joint acoustic column governs pitch: mask out L2, L3, R1-R3,
+        //    and all pinky bits so grazing lower keys never glitches these notes.
         // =====================================================================
-        {B_REG | B_A | B_T1 | B_T2,              CORE | B_A | B_T1 | B_T2, 72}, // Bb4-C5 in-tune trill
-        {B_REG | B_A | B_T1,                     CORE | B_A | B_T1 | B_T2, 72}, // Bb4-C5 trill
-        {B_REG | B_A | B_T2,                     CORE | B_A | B_T1 | B_T2, 71}, // Bb4-B4 trill
-        {B_REG | B_A,                            CORE | B_A | B_T1 | B_T2, 70}, // Standard Throat Bb4
+        {B_REG | B_A | B_T1 | B_T2,              UPPER_T_L1 | B_A | B_T1 | B_T2, 72}, // Bb4-C5 in-tune trill
+        {B_REG | B_A | B_T1,                     UPPER_T_L1 | B_A | B_T1 | B_T2, 72}, // Bb4-C5 trill
+        {B_REG | B_A | B_T2,                     UPPER_T_L1 | B_A | B_T1 | B_T2, 71}, // Bb4-B4 trill
+        {B_REG | B_A,                            UPPER_T_L1 | B_A | B_T1 | B_T2, 70}, // Standard Throat Bb4
 
-        {B_A | B_T1 | B_T2,                      CORE | B_A | B_T1 | B_T2, 71}, // A4-B4 trill
-        {B_A | B_T1,                             CORE | B_A | B_T1 | B_T2, 70}, // Resonant Side Bb4 / A4-Bb4 trill
-        {B_A | B_T2,                             CORE | B_A | B_T1 | B_T2, 70}, // Alt A4-Bb4 trill
-        {B_A,                                    CORE | B_A | B_T1 | B_T2, 69}, // Standard Throat A4
+        {B_A | B_T1 | B_T2,                      UPPER_T_L1 | B_A | B_T1 | B_T2, 71}, // A4-B4 trill
+        {B_A | B_T1,                             UPPER_T_L1 | B_A | B_T1 | B_T2, 70}, // Resonant Side Bb4 / A4-Bb4 trill
+        {B_A | B_T2,                             UPPER_T_L1 | B_A | B_T1 | B_T2, 70}, // Alt A4-Bb4 trill
+        {B_A,                                    UPPER_T_L1 | B_A | B_T1 | B_T2, 69}, // Standard Throat A4
 
-        {B_GS | B_T1,                            CORE | B_A | B_GS | B_T1 | B_T2, 70}, // G#4-Bb4 trill
-        {B_GS | B_T2,                            CORE | B_A | B_GS | B_T1 | B_T2, 69}, // G#4-A4 trill
-        {B_GS,                                   CORE | B_A | B_GS | B_T1 | B_T2, 68}, // Standard Throat G#4
+        {B_GS | B_T1,                            UPPER_T_L1 | B_A | B_GS | B_T1 | B_T2, 70}, // G#4-Bb4 trill
+        {B_GS | B_T2,                            UPPER_T_L1 | B_A | B_GS | B_T1 | B_T2, 69}, // G#4-A4 trill
+        {B_GS,                                   UPPER_T_L1 | B_A | B_GS | B_T1 | B_T2, 68}, // Standard Throat G#4
 
-        {B_T1,                                   CORE | B_A | B_GS | B_T1 | B_T2, 69}, // G4-A4 side trill
-        {B_T2,                                   CORE | B_A | B_GS | B_T1 | B_T2, 68}, // G4-G#4 side trill
-        {0,                                      CORE | B_A | B_GS | B_T1 | B_T2, 67}, // Open G4
+        {B_T1,                                   UPPER_T_L1 | B_A | B_GS | B_T1 | B_T2, 69}, // G4-A4 side trill
+        {B_T2,                                   UPPER_T_L1 | B_A | B_GS | B_T1 | B_T2, 68}, // G4-G#4 side trill
+        {0,                                      UPPER_T_L1 | B_A | B_GS | B_T1 | B_T2, 67}, // Open G4
 
         // =====================================================================
         // 4. CHALUMEAU REGISTER (E3 = 52 .. F#4 = 66) + Trills & Alternates
         // =====================================================================
 
-        // F#4 (66) & F4 (65)
-        {B_T | B_T3 | B_T4,                      CORE | B_T3 | B_T4, 67}, // F4-G4 side trill (T ---|34---)
-        {B_T | B_L1 | B_T3 | B_T4,               CORE | B_T3 | B_T4, 66}, // Side F#4 / E4-F#4 trill (T 1--|34---)
-        {B_L1,                                   CORE,               66}, // Standard F#4
-        {B_T | B_L1 | B_T4,                      CORE | B_T3 | B_T4, 65}, // E4-F4 side trill (T 1--|4---)
-        {B_T,                                    CORE | B_T3 | B_T4, 65}, // Standard F4
+        // F#4 (66) & F4 (65) — ignore L2, L3, RH, and pinkies
+        {B_T | B_T3 | B_T4,                      UPPER_T_L1 | B_T3 | B_T4, 67}, // F4-G4 side trill (T ---|34---)
+        {B_T | B_L1 | B_T3 | B_T4,               UPPER_LH2 | B_T3 | B_T4,  66}, // Side F#4 / E4-F#4 trill (T 1--|34---)
+        {B_L1,                                   UPPER_T_L1,               66}, // Standard F#4
+        {B_T | B_L1 | B_T4,                      UPPER_LH2 | B_T3 | B_T4,  65}, // E4-F4 side trill (T 1--|4---)
+        {B_T,                                    UPPER_T_L1 | B_T3 | B_T4, 65}, // Standard F4
 
-        // E4 (64)
-        {B_T | B_L1 | B_L2 | B_T3 | B_T4,        CORE | B_T3 | B_T4, 64}, // D4-E4 side trill (T 12-|34---)
-        {B_T | B_L1,                             CORE | B_T3 | B_T4, 64}, // Standard E4
+        // E4 (64) — ignore L3, R3, and pinkies (keeps R1/R2 for forked Eb4)
+        {B_T | B_L1 | B_L2 | B_T3 | B_T4,        UPPER_LH | B_T3 | B_T4,   64}, // D4-E4 side trill (T 12-|34---)
+        {B_T | B_L1,                             UPPER_LH2 | B_R1 | B_R2 | B_T3 | B_T4, 64}, // Standard E4
 
         // Eb4 (63) — Side, LH Sliver, Forked 1-and-1, Forked 1-and-2, C#4-D#4 Trill
-        {B_T | B_L1 | B_L2 | B_T4,               CORE | B_T3 | B_T4, 63}, // Side Eb4 (T 12-|4---)
-        {B_T | B_L1 | B_L2 | B_SL,               CORE | B_SL,        63}, // LH Sliver Eb4 (T 12Eb-|---)
-        {B_T | B_L1 | B_R1,                      CORE,               63}, // Forked 1-and-1 Eb4 (T 1--|1--)
-        {B_T | B_L1 | B_R2,                      CORE,               63}, // Forked 1-and-2 Eb4 (T 1--|-2-)
-        {LH_ALL | B_LP_CS | B_T4,                CORE | B_LP_CS | B_T4, 63}, // C#4-D#4 side trill
+        {B_T | B_L1 | B_L2 | B_T4,               UPPER_LH | B_T3 | B_T4,   63}, // Side Eb4 (T 12-|4---)
+        {B_T | B_L1 | B_L2 | B_SL,               UPPER_LH | B_SL,          63}, // LH Sliver Eb4 (T 12Eb-|---)
+        {B_T | B_L1 | B_R1,                      UPPER_LH2 | B_R1 | B_R2,  63}, // Forked 1-and-1 Eb4 (T 1--|1--)
+        {B_T | B_L1 | B_R2,                      UPPER_LH2 | B_R1 | B_R2,  63}, // Forked 1-and-2 Eb4 (T 1--|-2-)
+        {LH_ALL | B_LP_CS | B_T4,                CORE | B_LP_CS | B_T4,    63}, // C#4-D#4 side trill
 
-        // D4 (62)
-        {LH_ALL | B_T4,                          CORE | B_LP_CS | B_T4, 62}, // C4-D4 side trill
-        {B_T | B_L1 | B_L2,                      CORE | B_T3 | B_T4 | B_SL, 62}, // Standard D4
+        // D4 (62) — ignore RH and pinkies
+        {LH_ALL | B_T4,                          CORE | B_LP_CS | B_T4,    62}, // C4-D4 side trill
+        {B_T | B_L1 | B_L2,                      UPPER_LH | B_T3 | B_T4 | B_SL, 62}, // Standard D4
 
         // C#4 (61) & C4 (60)
         {LH_ALL | B_LP_CS,                       CORE | B_LP_CS | B_T4, 61}, // C#4

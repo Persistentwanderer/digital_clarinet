@@ -1,0 +1,1 @@
+source "$BR2_EXTERNAL_ECLARINET_PATH/package/clarinet-dsp/Config.in"

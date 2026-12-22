@@ -5,7 +5,9 @@ import Resistor, Capacitor, ElectricPower, Electrical
 from "parts/Espressif_Systems_ESP32_S3_MINI_1_N8/Espressif_Systems_ESP32_S3_MINI_1_N8.ato" import Espressif_Systems_ESP32_S3_MINI_1_N8_package
 from "parts/Texas_Instruments_CD74HC4067SM96/Texas_Instruments_CD74HC4067SM96.ato" import Texas_Instruments_CD74HC4067SM96_package
 from "parts/Alpha_Omega_Semicon_AO3400A/Alpha_Omega_Semicon_AO3400A.ato" import Alpha_Omega_Semicon_AO3400A_package
-from "parts/JST_SH1_0_6P/JST_SH1_0_6P.ato" import JST_SH1_0_6P_package
+from "parts/JST_SM04B_SRSS_TB_LF_SN/JST_SM04B_SRSS_TB_LF_SN.ato" import JST_SM04B_SRSS_TB_LF_SN_package
+from "parts/JST_SM06B_SRSS_TB_LF_SN/JST_SM06B_SRSS_TB_LF_SN.ato" import JST_SM06B_SRSS_TB_LF_SN_package
+from "parts/JST_SM07B_SRSS_TB_LF_SN/JST_SM07B_SRSS_TB_LF_SN.ato" import JST_SM07B_SRSS_TB_LF_SN_package
 from "parts/SHOU_HAN_TS_1187A_B_A_B/SHOU_HAN_TS_1187A_B_A_B.ato" import SHOU_HAN_TS_1187A_B_A_B_package
 
 
@@ -77,27 +79,26 @@ module SensorFrontend:
     q_ir.S ~ power_dig.lv
     q_ir.D ~ ir_cathode_sink
 
-    # --- SH1.0-6P Modular Sensor Carrier Headers ---
-    # J4: Mouthpiece (Breath + Bite + 3V3_ANA + GND)
-    j_mouth = new JST_SH1_0_6P_package
+    # --- JST-SH Modular Sensor Carrier Headers ---
+    # J4 (4-pin): Mouthpiece (Breath + Bite + 3V3_ANA + GND)
+    j_mouth = new JST_SM04B_SRSS_TB_LF_SN_package
     j_mouth.p1 ~ power_ana.hv
     j_mouth.p2 ~ mcu.IO1        # CH_BREATH (XGZP6847A)
     j_mouth.p3 ~ mcu.IO2        # CH_BITE (SS49E)
-    j_mouth.p4 ~ ir_cathode_sink
-    j_mouth.p5 ~ power_ana.lv
-    j_mouth.p6 ~ power_ana.lv
+    j_mouth.p4 ~ power_ana.lv
 
-    # J5: Upper Optical Holes (Thumb, L1, L2, L3 + 3V3_ANA + IR_SINK)
-    j_opt_lh = new JST_SH1_0_6P_package
+    # J5 (7-pin): Upper Optical Holes (Thumb, L1, L2, L3 + IR_SINK + GND)
+    j_opt_lh = new JST_SM07B_SRSS_TB_LF_SN_package
     j_opt_lh.p1 ~ power_ana.hv
     j_opt_lh.p2 ~ mux_a.C0      # CH_HOLE_THUMB
     j_opt_lh.p3 ~ mux_a.C1      # CH_HOLE_L1
     j_opt_lh.p4 ~ mux_a.C2      # CH_HOLE_L2
     j_opt_lh.p5 ~ mux_a.C3      # CH_HOLE_L3
     j_opt_lh.p6 ~ ir_cathode_sink
+    j_opt_lh.p7 ~ power_ana.lv
 
-    # J6: Lower Optical Holes (R1, R2, R3 + 3V3_ANA + IR_SINK + GND)
-    j_opt_rh = new JST_SH1_0_6P_package
+    # J6 (6-pin): Lower Optical Holes (R1, R2, R3 + IR_SINK + GND)
+    j_opt_rh = new JST_SM06B_SRSS_TB_LF_SN_package
     j_opt_rh.p1 ~ power_ana.hv
     j_opt_rh.p2 ~ mux_a.C4      # CH_HOLE_R1
     j_opt_rh.p3 ~ mux_a.C5      # CH_HOLE_R2
@@ -105,8 +106,8 @@ module SensorFrontend:
     j_opt_rh.p5 ~ ir_cathode_sink
     j_opt_rh.p6 ~ power_ana.lv
 
-    # J7: RH Side Trill Carrier Plate (Trill 1-4 + 3V3_ANA + GND)
-    j_trills = new JST_SH1_0_6P_package
+    # J7 (6-pin): RH Side Trills (Trill 1-4 + 3V3_ANA + GND)
+    j_trills = new JST_SM06B_SRSS_TB_LF_SN_package
     j_trills.p1 ~ power_ana.hv
     j_trills.p2 ~ mux_a.C7      # CH_TRILL_1
     j_trills.p3 ~ mux_a.C8      # CH_TRILL_2
@@ -114,17 +115,18 @@ module SensorFrontend:
     j_trills.p5 ~ mux_a.C10     # CH_TRILL_4
     j_trills.p6 ~ power_ana.lv
 
-    # J8: Upper Throat / Register / Sliver Carrier Plate (5 keys + 3V3_ANA)
-    j_throat = new JST_SH1_0_6P_package
+    # J8 (7-pin): Register, Throat A/G#, Slivers L/R (+ 3V3_ANA + GND)
+    j_throat = new JST_SM07B_SRSS_TB_LF_SN_package
     j_throat.p1 ~ power_ana.hv
     j_throat.p2 ~ mux_a.C11     # CH_REGISTER
     j_throat.p3 ~ mux_a.C12     # CH_THROAT_A
     j_throat.p4 ~ mux_a.C13     # CH_THROAT_GS
     j_throat.p5 ~ mux_a.C14     # CH_SLIVER_L
     j_throat.p6 ~ mux_a.C15     # CH_SLIVER_R
+    j_throat.p7 ~ power_ana.lv
 
-    # J9: LH Pinky Carrier Plate (4 keys + 3V3_ANA + GND)
-    j_lp = new JST_SH1_0_6P_package
+    # J9 (6-pin): LH Pinky Cluster (4 keys + 3V3_ANA + GND)
+    j_lp = new JST_SM06B_SRSS_TB_LF_SN_package
     j_lp.p1 ~ power_ana.hv
     j_lp.p2 ~ mux_b.C0          # CH_LP_E_B
     j_lp.p3 ~ mux_b.C1          # CH_LP_FS_CS
@@ -132,8 +134,8 @@ module SensorFrontend:
     j_lp.p5 ~ mux_b.C3          # CH_LP_GS_DS
     j_lp.p6 ~ power_ana.lv
 
-    # J10: RH Pinky Carrier Plate (4 keys + 3V3_ANA + GND)
-    j_rp = new JST_SH1_0_6P_package
+    # J10 (6-pin): RH Pinky Cluster (4 keys + 3V3_ANA + GND)
+    j_rp = new JST_SM06B_SRSS_TB_LF_SN_package
     j_rp.p1 ~ power_ana.hv
     j_rp.p2 ~ mux_b.C4          # CH_RP_E_B
     j_rp.p3 ~ mux_b.C5          # CH_RP_FS_CS

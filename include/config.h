@@ -15,6 +15,10 @@ constexpr uint8_t PIN_MUX_S3      = 8;   // Shared Mux Address S3
 constexpr uint8_t PIN_IR_LED_GATE = 9;   // MOSFET gate for 7x QRE1113 IR LEDs
 constexpr uint8_t PIN_I2C_SDA     = 10;  // Reserved for future IMU / OLED
 constexpr uint8_t PIN_I2C_SCL     = 11;
+constexpr uint8_t PIN_UART1_TX    = 17;  // UART1 TX -> T113-S3 UART3_RX (PB7) 2 Mbps COBS
+constexpr uint8_t PIN_UART1_RX    = 18;  // UART1 RX <- T113-S3 UART3_TX (PB6)
+constexpr uint8_t PIN_USB_DM      = 19;  // Native USB OTG D-
+constexpr uint8_t PIN_USB_DP      = 20;  // Native USB OTG D+
 
 constexpr uint8_t NUM_CHANNELS     = 26;
 constexpr uint8_t NUM_KEY_CHANNELS = 24;
@@ -54,6 +58,17 @@ enum ChannelId : uint8_t {
   CH_RP_GS_DS   = 25   // Mux B7: RH Pinky G#3 / D#5
 };
 
+// Optional Mux B spare channel hooks (C8..C15) for future concentric rings + LH Eb
+constexpr uint8_t MUX_B_SPARE_COUNT = 8;
+constexpr uint8_t CH_RING_L1        = 26;  // Mux B8  (future extension)
+constexpr uint8_t CH_RING_L2        = 27;  // Mux B9  (future extension)
+constexpr uint8_t CH_RING_L3        = 28;  // Mux B10 (future extension)
+constexpr uint8_t CH_RING_R1        = 29;  // Mux B11 (future extension)
+constexpr uint8_t CH_RING_R2        = 30;  // Mux B12 (future extension)
+constexpr uint8_t CH_RING_R3        = 31;  // Mux B13 (future extension)
+constexpr uint8_t CH_LH_EB          = 32;  // Mux B14 (future extension)
+constexpr uint8_t CH_SPARE_B15      = 33;  // Mux B15 (future extension)
+
 enum class OutputMode : uint8_t {
   STANDARD_MIDI  = 0,  // Mode A: USB/BLE MIDI (SWAM, Surge XT, Vital)
   COBS_TELEMETRY = 1   // Mode B: Raw 26-ch float stream (Faust / Max / PD)
@@ -62,20 +77,25 @@ enum class OutputMode : uint8_t {
 struct CalibConfig {
   uint16_t open_mv[NUM_CHANNELS];
   uint16_t closed_mv[NUM_CHANNELS];
+  float hyst_low[NUM_CHANNELS];
+  float hyst_high[NUM_CHANNELS];
 
-  float breath_zero_mv   = 250.0f;
-  float breath_on_thresh = 0.04f;
-  float breath_off_thresh= 0.025f;
-  float breath_gamma     = 1.6f;
+  float breath_zero_mv    = 250.0f;
+  float breath_deadzone   = 0.02f;
+  float breath_gain       = 1.0f;
+  float breath_on_thresh  = 0.04f;
+  float breath_off_thresh = 0.025f;
+  float breath_gamma      = 1.6f;
 
-  float bite_center      = 0.50f;
-  float bite_deadzone    = 0.04f;
-  float bite_bend_cents  = 100.0f;  // +/- 1 semitone max bite bend
+  float bite_center       = 0.50f;
+  float bite_deadzone     = 0.04f;
+  float bite_bend_cents   = 100.0f;  // +/- 1 semitone max bite bend
 
-  uint16_t debounce_ms   = 18;      // Gordophone break settling window
-  float ema_alpha        = 0.25f;   // ~3-4 ms time constant @ 1 kHz
-  bool phase1_only       = false;   // true = Breath + Bite bench mode
-  OutputMode output_mode = OutputMode::STANDARD_MIDI;
+  uint16_t debounce_ms    = 18;      // Gordophone break settling window
+  uint32_t idle_sleep_sec = 900;     // 15-minute inactivity auto-sleep timeout
+  float ema_alpha         = 0.25f;   // ~3-4 ms time constant @ 1 kHz
+  bool phase1_only        = false;   // true = Breath + Bite bench mode
+  OutputMode output_mode  = OutputMode::STANDARD_MIDI;
 };
 
 inline CalibConfig makeDefaultConfig() {
@@ -83,6 +103,8 @@ inline CalibConfig makeDefaultConfig() {
   for (uint8_t i = 0; i < NUM_CHANNELS; ++i) {
     cfg.open_mv[i]   = 1650;
     cfg.closed_mv[i] = 2400;
+    cfg.hyst_low[i]  = 0.45f;
+    cfg.hyst_high[i] = 0.65f;
   }
   // Breath sensor XGZP6847A (0.2 V - 2.7 V)
   cfg.open_mv[CH_BREATH]   = 250;

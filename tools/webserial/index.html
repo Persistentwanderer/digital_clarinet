@@ -1,0 +1,2562 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>E-Clarinet WebSerial Configurator (Mode B)</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --panel: #121821;
+    --panel-2: #18202c;
+    --border: #253042;
+    --text: #e6edf5;
+    --muted: #8b9bb0;
+    --dim: #53647a;
+    --accent: #38bdf8;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --err: #fb7185;
+    --purple: #a78bfa;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Header / Telemetry Bar */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(18, 24, 33, 0.94);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .badge.ok { border-color: rgba(52, 211, 153, 0.45); color: var(--ok); background: rgba(52, 211, 153, 0.08); }
+  .badge.err { border-color: rgba(251, 113, 133, 0.5); color: var(--err); background: rgba(251, 113, 133, 0.1); }
+  .badge.warn { border-color: rgba(251, 191, 36, 0.45); color: var(--warn); background: rgba(251, 191, 36, 0.08); }
+  .badge.accent { border-color: rgba(56, 189, 248, 0.45); color: var(--accent); background: rgba(56, 189, 248, 0.08); }
+
+  .conn-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
+
+  button, select, input[type="number"], input[type="text"] {
+    font-family: inherit;
+    font-size: 12px;
+    color: var(--text);
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 10px;
+  }
+  button {
+    cursor: pointer;
+    font-weight: 600;
+    transition: border-color 0.12s, background 0.12s, opacity 0.12s;
+  }
+  button:hover:not(:disabled) { border-color: var(--accent); background: #1e2a3b; }
+  button:disabled, select:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary { background: #0c4a6e; border-color: #0284c7; color: #e0f2fe; }
+  button.primary:hover:not(:disabled) { background: #0369a1; }
+  button.active { background: rgba(52, 211, 153, 0.14); border-color: var(--ok); color: var(--ok); }
+  button.danger { border-color: rgba(251, 113, 133, 0.45); color: var(--err); }
+  button.danger:hover:not(:disabled) { background: rgba(251, 113, 133, 0.14); border-color: var(--err); }
+  button.small { padding: 3px 8px; font-size: 11px; }
+
+  /* HUD Strip */
+  .hud {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+    gap: 8px;
+    padding: 10px 14px 0;
+  }
+  .stat {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .stat-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .stat-val {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .stat-val.ok { color: var(--ok); }
+  .stat-val.err { color: var(--err); }
+  .stat-val.accent { color: var(--accent); }
+  .stat-sub {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .flags-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .flag-pill {
+    font-family: var(--mono);
+    font-size: 10px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    color: var(--dim);
+    background: var(--panel-2);
+  }
+  .flag-pill.on-breath { color: var(--ok); border-color: rgba(52,211,153,0.5); background: rgba(52,211,153,0.12); }
+  .flag-pill.on-reg { color: var(--accent); border-color: rgba(56,189,248,0.5); background: rgba(56,189,248,0.12); }
+  .flag-pill.on-over { color: var(--warn); border-color: rgba(251,191,36,0.5); background: rgba(251,191,36,0.12); }
+  .flag-pill.on-sleep { color: var(--purple); border-color: rgba(167,139,250,0.5); background: rgba(167,139,250,0.12); }
+
+  /* Main Layout */
+  main {
+    flex: 1;
+    padding: 10px 14px 18px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.65fr) minmax(330px, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+  @media (max-width: 1080px) {
+    main { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  .card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel-2);
+  }
+  .card-head h2 {
+    margin: 0;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text);
+  }
+  .card-body { padding: 12px; }
+
+  .left-col, .right-col {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* Mock Banner */
+  .mock-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(56, 189, 248, 0.05);
+  }
+  .mock-bar label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* Oscilloscope */
+  .scope-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+  }
+  .trace-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+    min-height: 22px;
+    align-items: center;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+  }
+  .chip .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .chip button {
+    border: none;
+    background: transparent;
+    padding: 0 2px;
+    color: var(--muted);
+    font-weight: 700;
+    line-height: 1;
+  }
+  .chip button:hover { color: var(--err); background: transparent; }
+
+  .scope-wrap {
+    position: relative;
+    width: 100%;
+    height: 250px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    background: #080c11;
+  }
+  #scopeCanvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: crosshair;
+  }
+  .scope-readout {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    background: rgba(8, 12, 17, 0.85);
+    padding: 2px 7px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+    pointer-events: none;
+  }
+
+  /* 26-Channel Groups */
+  .groups-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    gap: 10px;
+  }
+  .group-box {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: #0e141c;
+    overflow: hidden;
+  }
+  .group-title {
+    padding: 6px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid var(--border);
+    background: rgba(24, 32, 44, 0.7);
+    display: flex;
+    justify-content: space-between;
+  }
+  .group-rows { padding: 6px 8px; display: flex; flex-direction: column; gap: 5px; }
+
+  .ch-row {
+    display: grid;
+    grid-template-columns: 22px 86px 1fr 44px;
+    gap: 7px;
+    align-items: center;
+    padding: 3px 5px;
+    border-radius: 5px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.08s, border-color 0.08s;
+  }
+  .ch-row:hover { background: rgba(255, 255, 255, 0.03); }
+  .ch-row.focused { border-color: rgba(56, 189, 248, 0.55); background: rgba(56, 189, 248, 0.07); }
+  .ch-idx {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--dim);
+    text-align: right;
+  }
+  .ch-meta {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+    min-width: 0;
+  }
+  .ch-name {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ch-pin {
+    font-family: var(--mono);
+    font-size: 9px;
+    color: var(--dim);
+  }
+  .ch-track {
+    position: relative;
+    height: 14px;
+    border-radius: 4px;
+    background: #17202c;
+    border: 1px solid #223042;
+    overflow: hidden;
+  }
+  .ch-fill {
+    height: 100%;
+    width: 0%;
+    background: #33506d;
+    transition: background 0.06s;
+  }
+  .ch-row[data-state="hyst"] .ch-fill { background: var(--warn); }
+  .ch-row[data-state="high"] .ch-fill { background: var(--ok); }
+  .ch-row[data-trace="true"] .ch-track { box-shadow: inset 0 0 0 1px rgba(255,255,255,0.22); }
+  .ch-hyst {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    pointer-events: none;
+  }
+  .ch-hyst.low { background: rgba(251, 191, 36, 0.85); }
+  .ch-hyst.high { background: rgba(52, 211, 153, 0.95); }
+  .ch-peak {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: rgba(255, 255, 255, 0.65);
+    pointer-events: none;
+  }
+  .ch-trace-dot {
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    display: none;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6);
+  }
+  .ch-row[data-trace="true"] .ch-trace-dot { display: block; }
+  .ch-val {
+    font-family: var(--mono);
+    font-size: 11px;
+    text-align: right;
+    color: var(--muted);
+  }
+  .ch-row[data-state="high"] .ch-val { color: var(--ok); font-weight: 700; }
+  .ch-row[data-state="hyst"] .ch-val { color: var(--warn); }
+
+  /* Tuning & Calibration Form */
+  .section {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    background: #0e141c;
+    margin-bottom: 10px;
+  }
+  .section:last-child { margin-bottom: 0; }
+  .section-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+  .ctrl-row {
+    display: grid;
+    grid-template-columns: 82px 1fr 62px;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .ctrl-row:last-child { margin-bottom: 0; }
+  .ctrl-row label {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+  .ctrl-row input[type="number"] {
+    width: 100%;
+    padding: 3px 6px;
+    font-family: var(--mono);
+    text-align: right;
+  }
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .breath-preview-wrap {
+    margin-top: 8px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  #breathCanvas {
+    width: 116px;
+    height: 76px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: #080c11;
+    flex-shrink: 0;
+  }
+  .cal-table-wrap {
+    max-height: 140px;
+    overflow-y: auto;
+    margin-top: 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+  }
+  table.cal-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 10px;
+  }
+  table.cal-table th, table.cal-table td {
+    padding: 3px 6px;
+    text-align: left;
+    border-bottom: 1px solid #1b2430;
+  }
+  table.cal-table th {
+    position: sticky;
+    top: 0;
+    background: var(--panel-2);
+    color: var(--muted);
+    font-weight: 700;
+  }
+  table.cal-table td.num, table.cal-table th.num { text-align: right; }
+
+  /* CLI Log */
+  .log-box {
+    height: 175px;
+    overflow-y: auto;
+    background: #080c11;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    line-height: 1.45;
+  }
+  .log-line { white-space: pre-wrap; word-break: break-all; }
+  .log-ts { color: var(--dim); margin-right: 6px; }
+  .log-tx { color: var(--accent); }
+  .log-rx { color: var(--ok); }
+  .log-sys { color: var(--muted); }
+  .log-err { color: var(--err); }
+  .cli-input-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .cli-input-row input { flex: 1; font-family: var(--mono); }
+
+  .notice {
+    font-size: 11px;
+    color: var(--warn);
+    background: rgba(251, 191, 36, 0.08);
+    border: 1px solid rgba(251, 191, 36, 0.35);
+    border-radius: 6px;
+    padding: 6px 9px;
+    margin: 10px 14px 0;
+    display: none;
+  }
+  .hint {
+    font-size: 10px;
+    color: var(--dim);
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <h1>E-Clarinet Configurator</h1>
+    <span class="badge accent">Mode B · 118B LE · COBS · CRC-16</span>
+    <span id="selfTestBadge" class="badge">Self-Test: Pending</span>
+    <span id="linkBadge" class="badge">Disconnected</span>
+  </div>
+  <div class="conn-controls">
+    <select id="baudSelect" title="Baud rate (USB-UART bridge; native USB CDC ignores baud)">
+      <option value="2000000" selected>2,000,000 baud</option>
+      <option value="921600">921,600 baud</option>
+      <option value="460800">460,800 baud</option>
+      <option value="115200">115,200 baud</option>
+    </select>
+    <button id="btnConnect" class="primary">Connect WebSerial</button>
+    <button id="btnDisconnect" disabled>Disconnect</button>
+    <button id="btnMock" class="active">Mock Mode: ON</button>
+    <button id="btnSelfTest" class="small">Run Protocol Test</button>
+  </div>
+</header>
+
+<div id="serialNotice" class="notice">
+  WebSerial API is not available in this browser (use Chrome or Edge over HTTPS / localhost / file:// for hardware). Built-in <strong>Mock Mode</strong> runs the full COBS/CRC-16 wire codec offline so every panel remains testable.
+</div>
+
+<!-- Live Wire Telemetry HUD -->
+<section class="hud">
+  <div class="stat">
+    <span class="stat-label">Packet Rate</span>
+    <span id="statHz" class="stat-val accent">0 Hz</span>
+    <span id="statKbps" class="stat-sub">0.0 KB/s</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">Seq / Gaps</span>
+    <span id="statSeq" class="stat-val">0</span>
+    <span id="statDrops" class="stat-sub">0 dropped</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">CRC / Frame Err</span>
+    <span id="statErr" class="stat-val ok">0 / 0</span>
+    <span id="statValid" class="stat-sub">0 valid</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">Device Time</span>
+    <span id="statTs" class="stat-val">0.000 s</span>
+    <span id="statRawLen" class="stat-sub">last frame 0 B</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">Active Note</span>
+    <span id="statNote" class="stat-val">--</span>
+    <span id="statFreq" class="stat-sub">silent (0xFF)</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">Pitch Bend</span>
+    <span id="statBend" class="stat-val">0</span>
+    <span id="statCents" class="stat-sub">0.0 cents (±200c)</span>
+  </div>
+  <div class="stat">
+    <span class="stat-label">Flags</span>
+    <div class="flags-row">
+      <span id="flagBreath" class="flag-pill">BREATH</span>
+      <span id="flagReg" class="flag-pill">REG</span>
+      <span id="flagOver" class="flag-pill">OVER</span>
+      <span id="flagSleep" class="flag-pill">SLEEP</span>
+    </div>
+  </div>
+</section>
+
+<main>
+  <!-- LEFT COLUMN: Oscilloscope + 26-Channel Bars -->
+  <div class="left-col">
+    <!-- Oscilloscope Card -->
+    <section class="card">
+      <div class="card-head">
+        <h2>60 FPS Oscilloscope</h2>
+        <div class="scope-toolbar">
+          <button class="small" data-preset="mouth">Breath+Bite</button>
+          <button class="small" data-preset="opt_lh">Upper Opt</button>
+          <button class="small" data-preset="opt_rh">Lower Opt</button>
+          <button class="small" data-preset="trills">RH Trills</button>
+          <select id="timebaseSelect" title="Window duration">
+            <option value="500">0.5 s</option>
+            <option value="1000">1.0 s</option>
+            <option value="2000" selected>2.0 s</option>
+            <option value="5000">5.0 s</option>
+            <option value="10000">10.0 s</option>
+          </select>
+          <button id="btnPauseScope" class="small">Pause</button>
+          <button id="btnClearScope" class="small">Clear</button>
+          <button id="btnCsvExport" class="small">CSV Snapshot</button>
+        </div>
+      </div>
+      <div class="mock-bar" id="mockBar">
+        <span class="badge accent">Mock Sim</span>
+        <label>Scenario
+          <select id="mockScenario">
+            <option value="demo" selected>Demo Phrase (Half-Hole + Bite + Trill)</option>
+            <option value="optical">Optical Half-Hole Sweep</option>
+            <option value="trill">Rapid Trills &amp; Pinkies</option>
+            <option value="mask">Acoustic care_mask Graze Test</option>
+            <option value="manual">Manual Drag / Override</option>
+          </select>
+        </label>
+        <label>Rate
+          <select id="mockRate">
+            <option value="100">100 Hz</option>
+            <option value="500" selected>500 Hz</option>
+            <option value="1000">1000 Hz</option>
+          </select>
+        </label>
+        <button id="btnInjectCrc" class="small danger" title="Flip a payload bit post-CRC and feed it through the real COBS decoder">Inject Bad CRC</button>
+        <button id="btnInjectDrop" class="small" title="Skip 3 sequence numbers to test gap counter">Skip 3 Seq</button>
+        <span class="hint">Mock emits real COBS + CRC-16 bytes through StreamDemuxer</span>
+      </div>
+      <div class="card-body">
+        <div id="traceChips" class="trace-chips"></div>
+        <div class="scope-wrap">
+          <canvas id="scopeCanvas"></canvas>
+          <div id="scopeReadout" class="scope-readout">Hover plot for cursor readout</div>
+        </div>
+        <div class="hint" style="margin-top:6px;">
+          Dashed lines show <strong>LOW / HIGH</strong> hysteresis for the focused channel. Click any sensor bar below to toggle its trace (max 4 simultaneous) and focus its hysteresis controls.
+        </div>
+      </div>
+    </section>
+
+    <!-- 26-Channel Bars Card -->
+    <section class="card">
+      <div class="card-head">
+        <h2>26-Channel Live Sensor Array</h2>
+        <div class="scope-toolbar">
+          <span class="hint" id="dragHint">Click bar: trace &amp; focus</span>
+          <button id="btnResetPeaks" class="small">Reset Peaks</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div id="groupsGrid" class="groups-grid"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- RIGHT COLUMN: Calibration, Tuning, Profiles & CLI -->
+  <div class="right-col">
+    <section class="card">
+      <div class="card-head">
+        <h2>Calibration &amp; Tuning</h2>
+        <span id="focusedBadge" class="badge accent">CH 00 · BREATH</span>
+      </div>
+      <div class="card-body">
+        <!-- Gordophone Debounce -->
+        <div class="section">
+          <div class="section-title">
+            <span>Gordophone Debounce</span>
+            <span class="hint">SET_DEBOUNCE &lt;ms&gt;</span>
+          </div>
+          <div class="ctrl-row">
+            <label for="debRange">Settle (ms)</label>
+            <input id="debRange" type="range" min="0" max="50" step="1" value="12" />
+            <input id="debNum" type="number" min="0" max="50" step="1" value="12" />
+          </div>
+          <div class="btn-row">
+            <button id="btnSendDebounce" class="small primary">Send SET_DEBOUNCE</button>
+          </div>
+        </div>
+
+        <!-- Per-Channel Hysteresis -->
+        <div class="section">
+          <div class="section-title">
+            <span id="hystTitle">Hysteresis — CH 00 (BREATH)</span>
+            <span class="hint">SET_HYST &lt;ch&gt; &lt;low&gt; &lt;high&gt;</span>
+          </div>
+          <div class="ctrl-row">
+            <label for="hystLowRange">LOW off</label>
+            <input id="hystLowRange" type="range" min="0" max="1" step="0.01" value="0.08" />
+            <input id="hystLowNum" type="number" min="0" max="1" step="0.01" value="0.08" />
+          </div>
+          <div class="ctrl-row">
+            <label for="hystHighRange">HIGH on</label>
+            <input id="hystHighRange" type="range" min="0" max="1" step="0.01" value="0.14" />
+            <input id="hystHighNum" type="number" min="0" max="1" step="0.01" value="0.14" />
+          </div>
+          <div class="btn-row">
+            <button id="btnSendHyst" class="small primary">Send SET_HYST</button>
+            <button id="btnApplyKeysHyst" class="small" title="Copy current LOW/HIGH to channels 2..25">Apply to Keys (2–25)</button>
+          </div>
+        </div>
+
+        <!-- Breath Curve -->
+        <div class="section">
+          <div class="section-title">
+            <span>Breath Curve</span>
+            <span class="hint">SET_BREATH_CURVE &lt;dz&gt; &lt;gain&gt; &lt;gamma&gt;</span>
+          </div>
+          <div class="ctrl-row">
+            <label for="dzRange">Deadzone</label>
+            <input id="dzRange" type="range" min="0" max="0.25" step="0.005" value="0.04" />
+            <input id="dzNum" type="number" min="0" max="0.25" step="0.005" value="0.04" />
+          </div>
+          <div class="ctrl-row">
+            <label for="gainRange">Gain</label>
+            <input id="gainRange" type="range" min="0.5" max="4.0" step="0.05" value="1.15" />
+            <input id="gainNum" type="number" min="0.5" max="4.0" step="0.05" value="1.15" />
+          </div>
+          <div class="ctrl-row">
+            <label for="gammaRange">Gamma</label>
+            <input id="gammaRange" type="range" min="0.4" max="3.0" step="0.05" value="1.25" />
+            <input id="gammaNum" type="number" min="0.4" max="3.0" step="0.05" value="1.25" />
+          </div>
+          <div class="breath-preview-wrap">
+            <canvas id="breathCanvas" width="232" height="152"></canvas>
+            <div style="display:flex; flex-direction:column; gap:6px; flex:1;">
+              <span class="hint">y = clamp(((x − dz) / (1 − dz)) · gain, 0, 1)<sup>γ</sup></span>
+              <button id="btnSendBreath" class="small primary">Send SET_BREATH_CURVE</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Endpoint Calibration & Profile JSON -->
+        <div class="section">
+          <div class="section-title">
+            <span>Endpoints &amp; JSON Profile</span>
+            <span class="hint">eclarinet-cal-v1</span>
+          </div>
+          <div class="btn-row" style="margin-top:0;">
+            <button id="btnCalRest" class="small">CAL_CAPTURE_REST</button>
+            <button id="btnCalPressed" class="small">CAL_CAPTURE_PRESSED</button>
+            <button id="btnDumpConfig" class="small">DUMP_CONFIG</button>
+          </div>
+          <div class="btn-row">
+            <button id="btnExportJson" class="small">Export JSON</button>
+            <button id="btnImportJson" class="small">Import JSON</button>
+            <button id="btnPushProfile" class="small primary">Push Profile to Device</button>
+            <input id="fileImportJson" type="file" accept=".json,application/json" style="display:none;" />
+          </div>
+          <div class="cal-table-wrap">
+            <table class="cal-table">
+              <thead>
+                <tr><th>CH</th><th>Name</th><th class="num">Rest</th><th class="num">Press</th><th class="num">Low</th><th class="num">High</th></tr>
+              </thead>
+              <tbody id="calTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CLI Terminal Card -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Serial CLI &amp; Diagnostics</h2>
+        <button id="btnClearLog" class="small">Clear Log</button>
+      </div>
+      <div class="card-body">
+        <div id="logBox" class="log-box" role="log" aria-live="polite"></div>
+        <div class="cli-input-row">
+          <input id="cliInput" type="text" placeholder="Type command e.g. DUMP_CONFIG or SET_DEBOUNCE 12" />
+          <button id="btnCliSend" class="primary">Send</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  // =========================================================================
+  // 1. Canonical Mode B Wire Format Constants & Channel Map (26 Channels)
+  // =========================================================================
+  const MODE_B_MAGIC    = 0xB2;
+  const MODE_B_VERSION  = 0x01;
+  const NUM_CHANNELS    = 26;
+  const CRC_OFFSET      = 116;   // offsets 0..115 covered by CRC-16/CCITT-FALSE
+  const RAW_PACKET_LEN  = 118;   // packed little-endian mode_b_packet_t
+  const MAX_COBS_LEN    = 119;   // 118 + ceil(118/254) (excl. trailing 0x00)
+  const FLAG_BREATH     = 1 << 0;
+  const FLAG_REGISTER   = 1 << 1;
+  const FLAG_OVERBLOW   = 1 << 2;
+  const FLAG_SLEEP      = 1 << 3;
+
+  const TRACE_COLORS = ["#38bdf8", "#34d399", "#fbbf24", "#fb7185"];
+  const NOTE_NAMES = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"];
+
+  const CHANNELS = [
+    // Mouthpiece (IO1-IO2)
+    { idx: 0,  name: "BREATH",    pin: "IO1",    group: "Mouthpiece (IO1–IO2)" },
+    { idx: 1,  name: "BITE",      pin: "IO2",    group: "Mouthpiece (IO1–IO2)" },
+    // Optical Tone Holes (Mux A C0-C6)
+    { idx: 2,  name: "THUMB",     pin: "MA.C0",  group: "Optical Holes (Mux A C0–C6)" },
+    { idx: 3,  name: "HOLE_L1",   pin: "MA.C1",  group: "Optical Holes (Mux A C0–C6)" },
+    { idx: 4,  name: "HOLE_L2",   pin: "MA.C2",  group: "Optical Holes (Mux A C0–C6)" },
+    { idx: 5,  name: "HOLE_L3",   pin: "MA.C3",  group: "Optical Holes (Mux A C0–C6)" },
+    { idx: 6,  name: "HOLE_R1",   pin: "MA.C4",  group: "Optical Holes (Mux A C0–C6)" },
+    { idx: 7,  name: "HOLE_R2",   pin: "MA.C5",  group: "Optical Holes (Mux A C0–C6)" },
+    { idx: 8,  name: "HOLE_R3",   pin: "MA.C6",  group: "Optical Holes (Mux A C0–C6)" },
+    // RH Side Trills (Mux A C7-C10)
+    { idx: 9,  name: "TRILL_1",   pin: "MA.C7",  group: "RH Side Trills (Mux A C7–C10)" },
+    { idx: 10, name: "TRILL_2",   pin: "MA.C8",  group: "RH Side Trills (Mux A C7–C10)" },
+    { idx: 11, name: "TRILL_3",   pin: "MA.C9",  group: "RH Side Trills (Mux A C7–C10)" },
+    { idx: 12, name: "TRILL_4",   pin: "MA.C10", group: "RH Side Trills (Mux A C7–C10)" },
+    // Throat, Register & Slivers (Mux A C11-C15)
+    { idx: 13, name: "REGISTER",  pin: "MA.C11", group: "Throat / Reg / Slivers (MA C11–15)" },
+    { idx: 14, name: "THROAT_A",  pin: "MA.C12", group: "Throat / Reg / Slivers (MA C11–15)" },
+    { idx: 15, name: "THROAT_GS", pin: "MA.C13", group: "Throat / Reg / Slivers (MA C11–15)" },
+    { idx: 16, name: "SLIVER_L",  pin: "MA.C14", group: "Throat / Reg / Slivers (MA C11–15)" },
+    { idx: 17, name: "SLIVER_R",  pin: "MA.C15", group: "Throat / Reg / Slivers (MA C11–15)" },
+    // LH Pinky (Mux B C0-C3)
+    { idx: 18, name: "LP_E_B",    pin: "MB.C0",  group: "LH Pinky (Mux B C0–C3)" },
+    { idx: 19, name: "LP_FS_CS",  pin: "MB.C1",  group: "LH Pinky (Mux B C0–C3)" },
+    { idx: 20, name: "LP_F_C",    pin: "MB.C2",  group: "LH Pinky (Mux B C0–C3)" },
+    { idx: 21, name: "LP_GS_DS",  pin: "MB.C3",  group: "LH Pinky (Mux B C0–C3)" },
+    // RH Pinky (Mux B C4-C7)
+    { idx: 22, name: "RP_E_B",    pin: "MB.C4",  group: "RH Pinky (Mux B C4–C7)" },
+    { idx: 23, name: "RP_FS_CS",  pin: "MB.C5",  group: "RH Pinky (Mux B C4–C7)" },
+    { idx: 24, name: "RP_F_C",    pin: "MB.C6",  group: "RH Pinky (Mux B C4–C7)" },
+    { idx: 25, name: "RP_GS_DS",  pin: "MB.C7",  group: "RH Pinky (Mux B C4–C7)" },
+  ];
+
+  // =========================================================================
+  // 2. Wire Codec: CRC-16/CCITT-FALSE, COBS, Mode B Encode/Decode & Demuxer
+  // =========================================================================
+  const CRC16_TABLE = new Uint16Array(256);
+  for (let i = 0; i < 256; i++) {
+    let c = i << 8;
+    for (let b = 0; b < 8; b++) {
+      c = (c & 0x8000) ? (((c << 1) ^ 0x1021) & 0xFFFF) : ((c << 1) & 0xFFFF);
+    }
+    CRC16_TABLE[i] = c;
+  }
+
+  function crc16CcittFalse(bytes, offset = 0, length = bytes.length - offset) {
+    let crc = 0xFFFF;
+    const end = offset + length;
+    for (let i = offset; i < end; i++) {
+      crc = ((crc << 8) ^ CRC16_TABLE[((crc >>> 8) ^ bytes[i]) & 0xFF]) & 0xFFFF;
+    }
+    return crc;
+  }
+
+  function cobsEncode(src) {
+    if (src.length === 0) return new Uint8Array([1]);
+    const out = new Uint8Array(src.length + Math.ceil(src.length / 254) + 1);
+    let readIdx = 0;
+    let writeIdx = 1;
+    let codeIdx = 0;
+    let code = 1;
+    while (readIdx < src.length) {
+      const b = src[readIdx++];
+      if (b === 0) {
+        out[codeIdx] = code;
+        codeIdx = writeIdx++;
+        code = 1;
+      } else {
+        out[writeIdx++] = b;
+        code++;
+        if (code === 0xFF) {
+          out[codeIdx] = code;
+          if (readIdx < src.length) {
+            codeIdx = writeIdx++;
+            code = 1;
+          } else {
+            return out.subarray(0, writeIdx);
+          }
+        }
+      }
+    }
+    out[codeIdx] = code;
+    return out.subarray(0, writeIdx);
+  }
+
+  function cobsDecode(src, outBuf) {
+    const n = src.length;
+    if (n === 0) return -1;
+    let i = 0;
+    let o = 0;
+    while (i < n) {
+      const code = src[i++];
+      if (code === 0) return -1;
+      const copyLen = code - 1;
+      if (i + copyLen > n || o + copyLen > outBuf.length) return -1;
+      for (let k = 0; k < copyLen; k++) {
+        const b = src[i++];
+        if (b === 0) return -1;
+        outBuf[o++] = b;
+      }
+      if (code < 0xFF && i < n) {
+        if (o >= outBuf.length) return -1;
+        outBuf[o++] = 0;
+      }
+    }
+    return o;
+  }
+
+  const encRaw = new Uint8Array(RAW_PACKET_LEN);
+  const encView = new DataView(encRaw.buffer);
+  function encodeModeBFrame(pkt, corruptPayload = false) {
+    encView.setUint8(0, MODE_B_MAGIC);
+    encView.setUint8(1, MODE_B_VERSION);
+    encView.setUint16(2, pkt.seq & 0xFFFF, true);
+    encView.setUint32(4, pkt.timestampUs >>> 0, true);
+    for (let i = 0; i < NUM_CHANNELS; i++) {
+      encView.setFloat32(8 + i * 4, pkt.ch[i], true);
+    }
+    encView.setUint8(112, pkt.midiNote & 0xFF);
+    encView.setUint8(113, pkt.flags & 0xFF);
+    const bend = Math.max(-8192, Math.min(8191, Math.round(pkt.pitchBend)));
+    encView.setInt16(114, bend, true);
+    const crc = crc16CcittFalse(encRaw, 0, CRC_OFFSET);
+    encView.setUint16(CRC_OFFSET, crc, true);
+    if (corruptPayload) {
+      // Flip LSB of ch[0] post-CRC so length/magic/version remain valid and CRC check catches it
+      encRaw[8] ^= 0x01;
+    }
+    const cobs = cobsEncode(encRaw);
+    const framed = new Uint8Array(cobs.length + 1);
+    framed.set(cobs, 0);
+    framed[cobs.length] = 0x00;
+    return framed;
+  }
+
+  function isPrintableAsciiByte(b) {
+    return b === 9 || b === 10 || b === 13 || (b >= 32 && b <= 126);
+  }
+
+  function isPrintableAscii(bytes) {
+    if (bytes.length === 0) return false;
+    for (let i = 0; i < bytes.length; i++) {
+      if (!isPrintableAsciiByte(bytes[i])) return false;
+    }
+    return true;
+  }
+
+  const textDecoder = new TextDecoder();
+  const textEncoder = new TextEncoder();
+
+  class StreamDemuxer {
+    constructor({ onPacket, onText, onCrcError, onFrameError }) {
+      this.onPacket = onPacket;
+      this.onText = onText;
+      this.onCrcError = onCrcError;
+      this.onFrameError = onFrameError;
+      this.buf = new Uint8Array(4096);
+      this.len = 0;
+      this.inOverflow = false;
+      this.decodeBuf = new Uint8Array(RAW_PACKET_LEN + 8);
+      this.decodeView = new DataView(this.decodeBuf.buffer);
+      this.idleTimer = null;
+      this.parsedCh = new Float32Array(NUM_CHANNELS);
+    }
+
+    reset() {
+      this.len = 0;
+      this.inOverflow = false;
+      if (this.idleTimer) {
+        clearTimeout(this.idleTimer);
+        this.idleTimer = null;
+      }
+    }
+
+    pushBytes(chunk) {
+      for (let i = 0; i < chunk.length; i++) {
+        const b = chunk[i];
+        if (b === 0x00) {
+          if (this.inOverflow) {
+            this.inOverflow = false;
+            this.len = 0;
+          } else if (this.len > 0) {
+            this._handleFrame(this.buf.subarray(0, this.len), this.len + 1);
+            this.len = 0;
+          }
+          if (this.idleTimer) {
+            clearTimeout(this.idleTimer);
+            this.idleTimer = null;
+          }
+        } else {
+          if (this.inOverflow) continue;
+          if (this.len < this.buf.length) {
+            this.buf[this.len++] = b;
+          } else {
+            const slice = this.buf.subarray(0, this.len);
+            if (isPrintableAscii(slice)) {
+              let cut = -1;
+              for (let j = this.len - 1; j >= 0; j--) {
+                if (this.buf[j] === 10) { cut = j + 1; break; }
+              }
+              if (cut > 0) {
+                this._emitText(this.buf.subarray(0, cut));
+                const rem = this.len - cut;
+                this.buf.copyWithin(0, cut, this.len);
+                this.len = rem;
+              } else {
+                this._emitText(slice);
+                this.len = 0;
+              }
+              this.buf[this.len++] = b;
+            } else {
+              this.onFrameError(`COBS buffer overflow (>${this.buf.length}B without 0x00)`);
+              this.len = 0;
+              this.inOverflow = true;
+            }
+          }
+        }
+      }
+
+      // Debounced 100 ms idle flush for un-delimited plain-ASCII CLI replies (never splits live COBS frames)
+      if (this.idleTimer) {
+        clearTimeout(this.idleTimer);
+        this.idleTimer = null;
+      }
+      if (this.len > 0 && !this.inOverflow) {
+        this.idleTimer = setTimeout(() => {
+          this.idleTimer = null;
+          if (this.len > 0 && !this.inOverflow) {
+            const slice = this.buf.subarray(0, this.len);
+            if (isPrintableAscii(slice)) {
+              this._emitText(slice);
+              this.len = 0;
+            }
+          }
+        }, 100);
+      }
+    }
+
+    _emitText(slice) {
+      const txt = textDecoder.decode(slice).replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+      const lines = txt.split("\n");
+      for (const line of lines) {
+        if (line.length > 0) this.onText(line);
+      }
+    }
+
+    _isValidModeB(encoded) {
+      if (encoded.length === 0 || encoded.length > MAX_COBS_LEN) return false;
+      const decLen = cobsDecode(encoded, this.decodeBuf);
+      if (
+        decLen !== RAW_PACKET_LEN ||
+        this.decodeBuf[0] !== MODE_B_MAGIC ||
+        this.decodeBuf[1] !== MODE_B_VERSION
+      ) {
+        return false;
+      }
+      const expectedCrc = this.decodeView.getUint16(CRC_OFFSET, true);
+      const actualCrc = crc16CcittFalse(this.decodeBuf, 0, CRC_OFFSET);
+      return expectedCrc === actualCrc;
+    }
+
+    _tryDecodeModeB(encoded, wireLen) {
+      if (encoded.length === 0 || encoded.length > MAX_COBS_LEN) return false;
+      const decLen = cobsDecode(encoded, this.decodeBuf);
+      if (
+        decLen !== RAW_PACKET_LEN ||
+        this.decodeBuf[0] !== MODE_B_MAGIC ||
+        this.decodeBuf[1] !== MODE_B_VERSION
+      ) {
+        return false;
+      }
+      const expectedCrc = this.decodeView.getUint16(CRC_OFFSET, true);
+      const actualCrc = crc16CcittFalse(this.decodeBuf, 0, CRC_OFFSET);
+      if (expectedCrc !== actualCrc) {
+        this.onCrcError(expectedCrc, actualCrc);
+        return true;
+      }
+      const dv = this.decodeView;
+      for (let i = 0; i < NUM_CHANNELS; i++) {
+        const v = dv.getFloat32(8 + i * 4, true);
+        this.parsedCh[i] = Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0;
+      }
+      this.onPacket({
+        seq: dv.getUint16(2, true),
+        timestampUs: dv.getUint32(4, true),
+        ch: this.parsedCh,
+        midiNote: dv.getUint8(112),
+        flags: dv.getUint8(113),
+        pitchBend: dv.getInt16(114, true),
+        wireLen,
+      });
+      return true;
+    }
+
+    _handleFrame(encoded, wireLen) {
+      if (this._tryDecodeModeB(encoded, wireLen)) return;
+      if (isPrintableAscii(encoded)) {
+        this._emitText(encoded);
+        return;
+      }
+      // Recover un-delimited ASCII CLI line(s) concatenated ahead of a valid COBS Mode B frame
+      const splits = [];
+      for (let i = 0; i < encoded.length; i++) {
+        const b = encoded[i];
+        if (!isPrintableAsciiByte(b)) break;
+        if (b === 10 || (b === 13 && (i + 1 >= encoded.length || encoded[i + 1] !== 10))) {
+          splits.push(i + 1);
+        }
+      }
+      for (let s = splits.length - 1; s >= 0; s--) {
+        const splitIdx = splits[s];
+        const tail = encoded.subarray(splitIdx);
+        if (tail.length > MAX_COBS_LEN) break;
+        if (this._isValidModeB(tail)) {
+          this._emitText(encoded.subarray(0, splitIdx));
+          this._tryDecodeModeB(tail, tail.length + 1);
+          return;
+        }
+      }
+      this.onFrameError(`Bad frame (enc=${encoded.length}B)`);
+    }
+  }
+
+  function runProtocolSelfTest() {
+    const checkStr = textEncoder.encode("123456789");
+    const stdCrc = crc16CcittFalse(checkStr);
+    if (stdCrc !== 0x29B1) return { ok: false, msg: `CRC std check failed: 0x${stdCrc.toString(16)}` };
+
+    // Verify known cross-checked test vectors (all zeros, all ones, negative bend)
+    const testCases = [
+      { label: "zeros",    seq: 0,     timestampUs: 99999999, ch: new Float32Array(26).fill(0), midiNote: 0xFF, flags: 0x00, pitchBend: 0,     crc: 0x1833 },
+      { label: "max",      seq: 65535, timestampUs: 99999999, ch: new Float32Array(26).fill(1), midiNote: 127,  flags: 0x0F, pitchBend: 8191,  crc: 0x33AA },
+      { label: "neg_bend", seq: 1234,  timestampUs: 99999999, ch: Float32Array.from({ length: 26 }, (_, i) => i / 25), midiNote: 50, flags: 0x07, pitchBend: -8192, crc: 0xBF42 },
+    ];
+    const tmpDec = new Uint8Array(RAW_PACKET_LEN);
+    const dv = new DataView(tmpDec.buffer);
+
+    for (const tc of testCases) {
+      const wire = encodeModeBFrame(tc, false);
+      if (wire[wire.length - 1] !== 0x00) return { ok: false, msg: `Missing 0x00 delimiter (${tc.label})` };
+      const body = wire.subarray(0, wire.length - 1);
+      for (let i = 0; i < body.length; i++) {
+        if (body[i] === 0x00) return { ok: false, msg: `Unstuffed 0x00 in COBS (${tc.label})` };
+      }
+      const dLen = cobsDecode(body, tmpDec);
+      if (dLen !== RAW_PACKET_LEN) return { ok: false, msg: `Decoded len ${dLen} != ${RAW_PACKET_LEN}` };
+      if (tmpDec[0] !== MODE_B_MAGIC || tmpDec[1] !== MODE_B_VERSION) return { ok: false, msg: `Header mismatch (${tc.label})` };
+      const gotCrc = dv.getUint16(CRC_OFFSET, true);
+      if (gotCrc !== tc.crc) return { ok: false, msg: `Vector ${tc.label} CRC 0x${gotCrc.toString(16)} != 0x${tc.crc.toString(16)}` };
+      if (dv.getUint16(2, true) !== tc.seq) return { ok: false, msg: `Seq mismatch (${tc.label})` };
+      if (dv.getUint32(4, true) !== tc.timestampUs) return { ok: false, msg: `Timestamp mismatch (${tc.label})` };
+      if (dv.getUint8(112) !== tc.midiNote || dv.getUint8(113) !== tc.flags) return { ok: false, msg: `Note/flags mismatch (${tc.label})` };
+      if (dv.getInt16(114, true) !== tc.pitchBend) return { ok: false, msg: `Bend mismatch (${tc.label})` };
+    }
+
+    // Verify 1-bit flip triggers CRC failure on full structured packet
+    const badWire = encodeModeBFrame(testCases[2], true);
+    const badLen = cobsDecode(badWire.subarray(0, badWire.length - 1), tmpDec);
+    if (badLen !== RAW_PACKET_LEN || crc16CcittFalse(tmpDec, 0, CRC_OFFSET) === dv.getUint16(CRC_OFFSET, true)) {
+      return { ok: false, msg: "Corrupt-bit CRC rejection failed" };
+    }
+
+    // Verify 254-byte non-zero COBS boundary (standard 255B output) & 254B + 0x00 (257B output)
+    const full254 = new Uint8Array(254).fill(0x42);
+    const dec254 = new Uint8Array(256);
+    const enc254 = cobsEncode(full254);
+    if (enc254.length !== 255 || cobsDecode(enc254, dec254) !== 254) {
+      return { ok: false, msg: `254B COBS boundary failed (len=${enc254.length})` };
+    }
+    for (let i = 0; i < 254; i++) {
+      if (dec254[i] !== 0x42) return { ok: false, msg: "254B COBS payload mismatch" };
+    }
+    const full254Zero = new Uint8Array(255);
+    full254Zero.fill(0x42, 0, 254);
+    full254Zero[254] = 0x00;
+    const enc254Z = cobsEncode(full254Zero);
+    if (enc254Z.length !== 257 || cobsDecode(enc254Z, dec254) !== 255 || dec254[254] !== 0x00) {
+      return { ok: false, msg: "254B+0x00 COBS boundary failed" };
+    }
+
+    // Verify StreamDemuxer preserves embedded 0x0A in binary frame & demuxes concatenated ASCII+COBS
+    let dmPkts = 0;
+    let dmLastSeq = -1;
+    let dmErrs = 0;
+    const dmTexts = [];
+    const testDemux = new StreamDemuxer({
+      onPacket: (p) => { dmPkts++; dmLastSeq = p.seq; },
+      onText: (t) => { dmTexts.push(t); },
+      onCrcError: () => { dmErrs++; },
+      onFrameError: () => { dmErrs++; },
+    });
+    const pkt0A = { seq: 0x0A0A, timestampUs: 123456, ch: new Float32Array(26), midiNote: 60, flags: FLAG_BREATH, pitchBend: 0 };
+    const wire0A = encodeModeBFrame(pkt0A, false);
+    testDemux.pushBytes(wire0A);
+    const cliBytes = textEncoder.encode("OK TEST\n");
+    const mixed = new Uint8Array(cliBytes.length + wire0A.length);
+    mixed.set(cliBytes, 0);
+    mixed.set(wire0A, cliBytes.length);
+    testDemux.pushBytes(mixed);
+    testDemux.reset();
+    if (dmPkts !== 2 || dmLastSeq !== 0x0A0A || dmErrs !== 0 || dmTexts.length !== 1 || dmTexts[0] !== "OK TEST") {
+      return { ok: false, msg: "StreamDemuxer mixed ASCII+COBS check failed" };
+    }
+
+    return { ok: true, msg: "CRC 0x29B1 + 3 Mode B vectors + 254B COBS + bit-flip + demux PASS" };
+  }
+
+  // =========================================================================
+  // 3. Application State & Zero-Allocation Ring Buffers
+  // =========================================================================
+  const RING_CAP = 12000; // >= 10s at 1000 Hz
+  const ringTimes = new Float64Array(RING_CAP);
+  const ringData = Array.from({ length: NUM_CHANNELS }, () => new Float32Array(RING_CAP));
+  let ringHead = 0;
+  let ringCount = 0;
+
+  const latestCh = new Float32Array(NUM_CHANNELS);
+  const peakCh = new Float32Array(NUM_CHANNELS);
+  const chState = new Uint8Array(NUM_CHANNELS); // 0=low, 1=hyst, 2=high
+
+  const config = {
+    schema: "eclarinet-cal-v1",
+    debounce_ms: 12,
+    breath_curve: { deadzone: 0.04, gain: 1.15, gamma: 1.25 },
+    channels: CHANNELS.map((c) => ({
+      ch: c.idx,
+      name: c.name,
+      hyst_low: c.idx === 0 ? 0.08 : (c.idx === 1 ? 0.25 : 0.35),
+      hyst_high: c.idx === 0 ? 0.14 : (c.idx === 1 ? 0.35 : 0.60),
+      cal_rest: 0.0,
+      cal_pressed: 1.0,
+    })),
+  };
+
+  let focusedCh = 0;
+  let activeTraces = [0, 1]; // Pre-select CH_BREATH & CH_BITE
+  let scopePaused = false;
+  let scopeHoverX = null;
+
+  let latestMeta = { seq: 0, timestampUs: 0, midiNote: 0xFF, flags: 0, pitchBend: 0, wireLen: 0 };
+  let lastSeqSeen = null;
+  let lastRawTsUs = null;
+  let tsEpochUs = 0;
+  const stats = {
+    validFrames: 0,
+    crcErrors: 0,
+    frameErrors: 0,
+    droppedPackets: 0,
+    rxBytes: 0,
+    windowFrames: 0,
+    windowBytes: 0,
+    hz: 0,
+    kbps: 0,
+    lastStatTs: performance.now(),
+  };
+
+  // WebSerial & Mock State
+  let serialPort = null;
+  let serialReader = null;
+  let serialWriter = null;
+  let serialReadPromise = null;
+  let serialKeepReading = false;
+  let disconnecting = false;
+  let connectedBaudRate = null;
+  let pushInFlight = false;
+
+  let mockEnabled = true;
+  let mockSeq = 0;
+  let mockTimeUs = 0;
+  let mockAccum = 0;
+  let mockManual = new Float32Array(NUM_CHANNELS);
+  mockManual[0] = 0.35;
+  let mockManualBreathOn = false;
+  let mockManualRegOn = false;
+  let draggingBarCh = null;
+
+  // =========================================================================
+  // 4. DOM References & Initialization
+  // =========================================================================
+  const $ = (id) => document.getElementById(id);
+  const logBox = $("logBox");
+  const MONO_FONT = getComputedStyle(document.documentElement).getPropertyValue("--mono").trim() || "monospace";
+
+  function logLine(kind, text) {
+    const row = document.createElement("div");
+    row.className = "log-line";
+    const ts = document.createElement("span");
+    ts.className = "log-ts";
+    const now = new Date();
+    ts.textContent = now.toTimeString().slice(0, 8);
+    const body = document.createElement("span");
+    body.className = `log-${kind}`;
+    body.textContent = text;
+    row.appendChild(ts);
+    row.appendChild(body);
+    logBox.appendChild(row);
+    while (logBox.childElementCount > 250) {
+      logBox.removeChild(logBox.firstChild);
+    }
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+
+  function syncMockControls() {
+    const active = mockEnabled && !serialKeepReading;
+    $("mockBar").style.opacity = active ? "1" : "0.55";
+    $("btnInjectCrc").disabled = !active;
+    $("btnInjectDrop").disabled = !active;
+  }
+
+  function updateLinkBadge() {
+    const b = $("linkBadge");
+    if (serialPort && serialKeepReading) {
+      b.textContent = `WebSerial Live (${connectedBaudRate || $("baudSelect").value})`;
+      b.className = "badge ok";
+    } else if (mockEnabled) {
+      b.textContent = `Mock Stream (${$("mockRate").value} Hz)`;
+      b.className = "badge accent";
+    } else {
+      b.textContent = "Disconnected";
+      b.className = "badge";
+    }
+  }
+
+  // Build 26 channel bar rows once (zero DOM allocation during telemetry)
+  const barRefs = new Array(NUM_CHANNELS);
+  function buildChannelGrid() {
+    const grid = $("groupsGrid");
+    const groups = new Map();
+    for (const c of CHANNELS) {
+      if (!groups.has(c.group)) groups.set(c.group, []);
+      groups.get(c.group).push(c);
+    }
+    for (const [groupName, items] of groups.entries()) {
+      const box = document.createElement("div");
+      box.className = "group-box";
+      const title = document.createElement("div");
+      title.className = "group-title";
+      const spanL = document.createElement("span");
+      spanL.textContent = groupName;
+      const spanR = document.createElement("span");
+      spanR.textContent = `${items.length} ch`;
+      title.appendChild(spanL);
+      title.appendChild(spanR);
+      const rows = document.createElement("div");
+      rows.className = "group-rows";
+
+      for (const c of items) {
+        const row = document.createElement("div");
+        row.className = "ch-row";
+        row.dataset.ch = String(c.idx);
+        row.dataset.state = "low";
+
+        const idxEl = document.createElement("span");
+        idxEl.className = "ch-idx";
+        idxEl.textContent = String(c.idx).padStart(2, "0");
+
+        const meta = document.createElement("div");
+        meta.className = "ch-meta";
+        const nameEl = document.createElement("span");
+        nameEl.className = "ch-name";
+        nameEl.textContent = c.name;
+        const pinEl = document.createElement("span");
+        pinEl.className = "ch-pin";
+        pinEl.textContent = c.pin;
+        meta.appendChild(nameEl);
+        meta.appendChild(pinEl);
+
+        const track = document.createElement("div");
+        track.className = "ch-track";
+        const fill = document.createElement("div");
+        fill.className = "ch-fill";
+        const hLow = document.createElement("div");
+        hLow.className = "ch-hyst low";
+        const hHigh = document.createElement("div");
+        hHigh.className = "ch-hyst high";
+        const peak = document.createElement("div");
+        peak.className = "ch-peak";
+        const dot = document.createElement("div");
+        dot.className = "ch-trace-dot";
+        track.appendChild(fill);
+        track.appendChild(hLow);
+        track.appendChild(hHigh);
+        track.appendChild(peak);
+        track.appendChild(dot);
+
+        const valEl = document.createElement("span");
+        valEl.className = "ch-val";
+        valEl.textContent = "0.00";
+
+        row.appendChild(idxEl);
+        row.appendChild(meta);
+        row.appendChild(track);
+        row.appendChild(valEl);
+
+        row.addEventListener("pointerdown", (e) => {
+          const isManualDrag = mockEnabled && !serialKeepReading && $("mockScenario").value === "manual" && track.contains(e.target);
+          focusChannel(c.idx, !isManualDrag);
+          if (isManualDrag) {
+            draggingBarCh = c.idx;
+            setManualFromEvent(c.idx, track, e);
+            try { track.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+        });
+        track.addEventListener("pointermove", (e) => {
+          if (draggingBarCh === c.idx) {
+            setManualFromEvent(c.idx, track, e);
+          }
+        });
+        track.addEventListener("pointerup", () => { draggingBarCh = null; });
+        track.addEventListener("pointercancel", () => { draggingBarCh = null; });
+
+        rows.appendChild(row);
+        barRefs[c.idx] = { row, fill, hLow, hHigh, peak, dot, valEl, track };
+      }
+      box.appendChild(title);
+      box.appendChild(rows);
+      grid.appendChild(box);
+    }
+    syncChannelDecorations();
+  }
+
+  function setManualFromEvent(chIdx, track, e) {
+    const r = track.getBoundingClientRect();
+    if (r.width <= 0) return;
+    mockManual[chIdx] = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+  }
+
+  function syncChannelDecorations() {
+    for (let i = 0; i < NUM_CHANNELS; i++) {
+      const ref = barRefs[i];
+      const cc = config.channels[i];
+      ref.hLow.style.left = `${(cc.hyst_low * 100).toFixed(2)}%`;
+      ref.hHigh.style.left = `${(cc.hyst_high * 100).toFixed(2)}%`;
+      ref.row.classList.toggle("focused", i === focusedCh);
+      const tPos = activeTraces.indexOf(i);
+      ref.row.dataset.trace = tPos >= 0 ? "true" : "false";
+      if (tPos >= 0) ref.dot.style.background = TRACE_COLORS[tPos];
+    }
+    renderTraceChips();
+    renderCalTable();
+  }
+
+  function focusChannel(chIdx, toggleTrace = false) {
+    focusedCh = chIdx;
+    if (toggleTrace) {
+      const pos = activeTraces.indexOf(chIdx);
+      if (pos >= 0) {
+        if (activeTraces.length > 1) activeTraces.splice(pos, 1);
+      } else {
+        if (activeTraces.length >= 4) activeTraces.shift();
+        activeTraces.push(chIdx);
+      }
+    }
+    const cc = config.channels[focusedCh];
+    const tag = `CH ${String(focusedCh).padStart(2, "0")} · ${cc.name}`;
+    $("focusedBadge").textContent = tag;
+    $("hystTitle").textContent = `Hysteresis — ${tag}`;
+    setPair("hystLow", cc.hyst_low);
+    setPair("hystHigh", cc.hyst_high);
+    syncChannelDecorations();
+  }
+
+  function renderTraceChips() {
+    const wrap = $("traceChips");
+    wrap.textContent = "";
+    activeTraces.forEach((chIdx, idx) => {
+      const chip = document.createElement("span");
+      chip.className = "chip";
+      const dot = document.createElement("span");
+      dot.className = "dot";
+      dot.style.background = TRACE_COLORS[idx];
+      const txt = document.createElement("span");
+      txt.textContent = `${String(chIdx).padStart(2, "0")} ${CHANNELS[chIdx].name}`;
+      const rm = document.createElement("button");
+      rm.textContent = "×";
+      rm.title = "Remove trace";
+      rm.addEventListener("click", () => {
+        if (activeTraces.length > 1) {
+          activeTraces.splice(idx, 1);
+          syncChannelDecorations();
+        }
+      });
+      chip.appendChild(dot);
+      chip.appendChild(txt);
+      chip.appendChild(rm);
+      wrap.appendChild(chip);
+    });
+  }
+
+  function renderCalTable() {
+    const tbody = $("calTableBody");
+    tbody.textContent = "";
+    for (const cc of config.channels) {
+      const tr = document.createElement("tr");
+      const cells = [
+        { text: String(cc.ch).padStart(2, "0"), num: false },
+        { text: cc.name, num: false },
+        { text: cc.cal_rest.toFixed(3), num: true },
+        { text: cc.cal_pressed.toFixed(3), num: true },
+        { text: cc.hyst_low.toFixed(2), num: true },
+        { text: cc.hyst_high.toFixed(2), num: true },
+      ];
+      for (const c of cells) {
+        const td = document.createElement("td");
+        if (c.num) td.className = "num";
+        td.textContent = c.text;
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+  }
+
+  function setPair(prefix, val) {
+    $(`${prefix}Range`).value = String(val);
+    $(`${prefix}Num`).value = String(val);
+  }
+
+  function bindPair(prefix, onChange) {
+    const r = $(`${prefix}Range`);
+    const n = $(`${prefix}Num`);
+    const min = parseFloat(r.min);
+    const max = parseFloat(r.max);
+    r.addEventListener("input", () => {
+      n.value = r.value;
+      onChange(parseFloat(r.value));
+    });
+    n.addEventListener("input", () => {
+      const v = parseFloat(n.value);
+      if (Number.isFinite(v)) {
+        const clamped = Math.max(min, Math.min(max, v));
+        r.value = String(clamped);
+        onChange(clamped);
+      }
+    });
+    n.addEventListener("change", () => {
+      const v = parseFloat(n.value);
+      const clamped = Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : parseFloat(r.value);
+      r.value = String(clamped);
+      n.value = String(clamped);
+      onChange(clamped);
+    });
+  }
+
+  // Breath transfer curve mini-preview
+  function drawBreathCurve() {
+    const canvas = $("breathCanvas");
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    const pad = 16;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#080c11";
+    ctx.fillRect(0, 0, w, h);
+
+    // Grid
+    ctx.strokeStyle = "#1c2633";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const x = pad + (i / 4) * (w - pad * 2);
+      const y = pad + (i / 4) * (h - pad * 2);
+      ctx.beginPath(); ctx.moveTo(x, pad); ctx.lineTo(x, h - pad); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke();
+    }
+
+    const { deadzone, gain, gamma } = config.breath_curve;
+    const dzX = pad + deadzone * (w - pad * 2);
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.45)";
+    ctx.beginPath(); ctx.moveTo(dzX, pad); ctx.lineTo(dzX, h - pad); ctx.stroke();
+    ctx.restore();
+
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    const steps = 80;
+    const denom = Math.max(0.05, 1 - deadzone);
+    for (let i = 0; i <= steps; i++) {
+      const xNorm = i / steps;
+      const lin = Math.max(0, Math.min(1, ((xNorm - deadzone) / denom) * gain));
+      const yNorm = Math.pow(lin, gamma);
+      const px = pad + xNorm * (w - pad * 2);
+      const py = (h - pad) - yNorm * (h - pad * 2);
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Live breath operating point dot
+    const bx = latestCh[0];
+    const lin = Math.max(0, Math.min(1, ((bx - deadzone) / denom) * gain));
+    const by = Math.pow(lin, gamma);
+    ctx.fillStyle = "#34d399";
+    ctx.beginPath();
+    ctx.arc(pad + bx * (w - pad * 2), (h - pad) - by * (h - pad * 2), 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // =========================================================================
+  // 5. Telemetry Ingestion & StreamDemuxer Wiring
+  // =========================================================================
+  function resetStreamState() {
+    lastSeqSeen = null;
+    lastRawTsUs = null;
+    tsEpochUs = 0;
+    ringHead = 0;
+    ringCount = 0;
+    demuxer.reset();
+  }
+
+  const demuxer = new StreamDemuxer({
+    onPacket(pkt) {
+      stats.validFrames++;
+      stats.windowFrames++;
+      stats.rxBytes += pkt.wireLen;
+      stats.windowBytes += pkt.wireLen;
+
+      // Unwrap 32-bit microsecond timestamp; reset ring cleanly if device reboots
+      if (lastRawTsUs !== null && pkt.timestampUs < lastRawTsUs) {
+        const wrapDelta = (pkt.timestampUs - lastRawTsUs) >>> 0;
+        if (wrapDelta < 0x80000000) {
+          tsEpochUs += 0x100000000;
+        } else {
+          tsEpochUs = 0;
+          ringHead = 0;
+          ringCount = 0;
+          lastSeqSeen = null;
+        }
+      }
+      lastRawTsUs = pkt.timestampUs;
+
+      if (lastSeqSeen !== null) {
+        const diff = (pkt.seq - lastSeqSeen) & 0xFFFF;
+        if (diff > 1 && diff < 32768) stats.droppedPackets += diff - 1;
+      }
+      lastSeqSeen = pkt.seq;
+      latestMeta = pkt;
+
+      const tSec = (tsEpochUs + pkt.timestampUs) * 1e-6;
+      for (let i = 0; i < NUM_CHANNELS; i++) {
+        const v = pkt.ch[i];
+        latestCh[i] = v;
+        if (v > peakCh[i]) peakCh[i] = v;
+        const cc = config.channels[i];
+        if (chState[i] === 2) {
+          if (v < cc.hyst_low) chState[i] = 0;
+        } else if (v >= cc.hyst_high) {
+          chState[i] = 2;
+        } else if (v >= cc.hyst_low) {
+          chState[i] = 1;
+        } else {
+          chState[i] = 0;
+        }
+        if (!scopePaused) {
+          ringData[i][ringHead] = v;
+        }
+      }
+      if (!scopePaused) {
+        ringTimes[ringHead] = tSec;
+        ringHead = (ringHead + 1) % RING_CAP;
+        if (ringCount < RING_CAP) ringCount++;
+      }
+    },
+    onText(line) {
+      logLine("rx", `< ${line}`);
+    },
+    onCrcError(expected, actual) {
+      stats.crcErrors++;
+      logLine("err", `! CRC mismatch: rx=0x${expected.toString(16).padStart(4, "0").toUpperCase()} calc=0x${actual.toString(16).padStart(4, "0").toUpperCase()}`);
+    },
+    onFrameError(msg) {
+      stats.frameErrors++;
+      logLine("err", `! Frame error: ${msg}`);
+    },
+  });
+
+  // =========================================================================
+  // 6. WebSerial Connection & Command Dispatch (Hardware + Mock Responder)
+  // =========================================================================
+  async function connectSerial() {
+    if (!("serial" in navigator)) {
+      logLine("err", "! navigator.serial unavailable (use Chrome or Edge).");
+      return;
+    }
+    if (serialPort || serialKeepReading) return;
+    $("btnConnect").disabled = true;
+    let port = null;
+    try {
+      port = await navigator.serial.requestPort();
+      const baudRate = parseInt($("baudSelect").value, 10);
+      await port.open({ baudRate, bufferSize: 16384 });
+      serialPort = port;
+      connectedBaudRate = baudRate;
+      serialWriter = port.writable.getWriter();
+      serialKeepReading = true;
+      mockEnabled = false;
+      mockAccum = 0;
+      $("btnMock").classList.remove("active");
+      $("btnMock").textContent = "Mock Mode: OFF";
+      $("baudSelect").disabled = true;
+      $("btnDisconnect").disabled = false;
+      syncMockControls();
+      resetStreamState();
+      updateLinkBadge();
+      logLine("sys", `Connected WebSerial @ ${baudRate} baud.`);
+      serialReadPromise = readSerialLoop();
+    } catch (err) {
+      if (serialWriter) {
+        try { serialWriter.releaseLock(); } catch (_) {}
+        serialWriter = null;
+      }
+      if (port) {
+        try { await port.close(); } catch (_) {}
+      }
+      serialPort = null;
+      connectedBaudRate = null;
+      serialKeepReading = false;
+      $("btnConnect").disabled = false;
+      $("baudSelect").disabled = false;
+      syncMockControls();
+      updateLinkBadge();
+      if (err && err.name !== "NotFoundError") {
+        logLine("err", `! Open failed: ${err.message}`);
+      }
+    }
+  }
+
+  async function readSerialLoop() {
+    let unexpectedExit = false;
+    while (serialPort && serialPort.readable && serialKeepReading) {
+      serialReader = serialPort.readable.getReader();
+      try {
+        while (true) {
+          const { value, done } = await serialReader.read();
+          if (done) break;
+          if (value && value.length > 0) demuxer.pushBytes(value);
+        }
+      } catch (err) {
+        if (serialKeepReading) {
+          logLine("err", `! Read error: ${err.message}`);
+          unexpectedExit = true;
+          break;
+        }
+      } finally {
+        try { serialReader.releaseLock(); } catch (_) {}
+        serialReader = null;
+      }
+    }
+    if (unexpectedExit && serialKeepReading) {
+      queueMicrotask(() => disconnectSerial());
+    }
+  }
+
+  async function disconnectSerial() {
+    if (disconnecting) return;
+    disconnecting = true;
+    serialKeepReading = false;
+    try {
+      if (serialReader) await serialReader.cancel();
+    } catch (_) {}
+    try {
+      if (serialReadPromise) await serialReadPromise;
+    } catch (_) {}
+    serialReadPromise = null;
+    try {
+      if (serialWriter) await serialWriter.close();
+    } catch (_) {
+      try { if (serialWriter) await serialWriter.abort(); } catch (_) {}
+    } finally {
+      try { if (serialWriter) serialWriter.releaseLock(); } catch (_) {}
+      serialWriter = null;
+    }
+    try {
+      if (serialPort) await serialPort.close();
+    } catch (_) {}
+    serialPort = null;
+    connectedBaudRate = null;
+    demuxer.reset();
+    $("btnConnect").disabled = false;
+    $("btnDisconnect").disabled = true;
+    $("baudSelect").disabled = false;
+    syncMockControls();
+    updateLinkBadge();
+    disconnecting = false;
+    logLine("sys", "WebSerial disconnected.");
+  }
+
+  if ("serial" in navigator) {
+    navigator.serial.addEventListener("disconnect", (e) => {
+      if (serialPort && e.target === serialPort) {
+        logLine("err", "! USB serial device disconnected.");
+        disconnectSerial();
+      }
+    });
+  }
+
+  async function sendCommand(rawCmd) {
+    const cmd = rawCmd.trim();
+    if (!cmd) return;
+    logLine("tx", `> ${cmd}`);
+    if (serialWriter) {
+      try {
+        await serialWriter.write(textEncoder.encode(cmd + "\n"));
+      } catch (err) {
+        logLine("err", `! Write error: ${err.message}`);
+      }
+      return;
+    }
+    if (mockEnabled) {
+      handleMockCommand(cmd);
+    } else {
+      logLine("sys", "(No active link — enable Mock Mode or connect WebSerial.)");
+    }
+  }
+
+  function handleMockCommand(cmd) {
+    const parts = cmd.split(/\s+/);
+    const op = parts[0].toUpperCase();
+    if (op === "SET_DEBOUNCE" && parts.length === 2) {
+      const raw = Number(parts[1]);
+      if (!Number.isFinite(raw)) return logLine("err", "< ERR bad debounce value");
+      const ms = Math.max(0, Math.min(50, Math.round(raw)));
+      config.debounce_ms = ms;
+      setPair("deb", ms);
+      logLine("rx", `< OK SET_DEBOUNCE ${ms}`);
+    } else if (op === "SET_HYST" && parts.length === 4) {
+      const ch = /^\d+$/.test(parts[1]) ? parseInt(parts[1], 10) : -1;
+      const rawLo = Number(parts[2]);
+      const rawHi = Number(parts[3]);
+      if (!(ch >= 0 && ch < NUM_CHANNELS) || !Number.isFinite(rawLo) || !Number.isFinite(rawHi)) {
+        return logLine("err", "< ERR bad SET_HYST args");
+      }
+      const lo = Math.max(0, Math.min(1, rawLo));
+      const hi = Math.max(lo, Math.min(1, rawHi));
+      config.channels[ch].hyst_low = Number(lo.toFixed(3));
+      config.channels[ch].hyst_high = Number(hi.toFixed(3));
+      if (ch === focusedCh) {
+        setPair("hystLow", config.channels[ch].hyst_low);
+        setPair("hystHigh", config.channels[ch].hyst_high);
+      }
+      syncChannelDecorations();
+      logLine("rx", `< OK SET_HYST ${ch} ${lo.toFixed(2)} ${hi.toFixed(2)}`);
+    } else if (op === "SET_BREATH_CURVE" && parts.length === 4) {
+      const rawDz = Number(parts[1]);
+      const rawGain = Number(parts[2]);
+      const rawGamma = Number(parts[3]);
+      if (!Number.isFinite(rawDz) || !Number.isFinite(rawGain) || !Number.isFinite(rawGamma)) {
+        return logLine("err", "< ERR bad SET_BREATH_CURVE args");
+      }
+      const dz = Math.max(0, Math.min(0.25, rawDz));
+      const gain = Math.max(0.5, Math.min(4.0, rawGain));
+      const gamma = Math.max(0.4, Math.min(3.0, rawGamma));
+      config.breath_curve = { deadzone: dz, gain, gamma };
+      setPair("dz", dz);
+      setPair("gain", gain);
+      setPair("gamma", gamma);
+      logLine("rx", `< OK SET_BREATH_CURVE ${dz.toFixed(3)} ${gain.toFixed(2)} ${gamma.toFixed(2)}`);
+    } else if (op === "CAL_CAPTURE_REST") {
+      for (let i = 0; i < NUM_CHANNELS; i++) config.channels[i].cal_rest = Number(latestCh[i].toFixed(3));
+      renderCalTable();
+      logLine("rx", "< OK CAL_CAPTURE_REST (mock snapshot of 26 channels)");
+    } else if (op === "CAL_CAPTURE_PRESSED") {
+      for (let i = 0; i < NUM_CHANNELS; i++) config.channels[i].cal_pressed = Number(latestCh[i].toFixed(3));
+      renderCalTable();
+      logLine("rx", "< OK CAL_CAPTURE_PRESSED (mock snapshot of 26 channels)");
+    } else if (op === "DUMP_CONFIG") {
+      const summary = {
+        debounce_ms: config.debounce_ms,
+        breath_curve: config.breath_curve,
+        ch_count: NUM_CHANNELS,
+        focused_ch: config.channels[focusedCh],
+      };
+      logLine("rx", `< CFG ${JSON.stringify(summary)}`);
+    } else {
+      logLine("rx", `< OK (mock echo) ${cmd}`);
+    }
+  }
+
+  // =========================================================================
+  // 7. Synthetic Clarinet Telemetry Generator (Runs Through Real Wire Codec)
+  // =========================================================================
+  const mockBuf = new Float32Array(NUM_CHANNELS);
+  function smoothstep(a, b, x) {
+    const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+    return t * t * (3 - 2 * t);
+  }
+
+  function stepMockPacket(dtUs, corruptNext = false) {
+    mockTimeUs += dtUs;
+    const t = mockTimeUs * 1e-6;
+    const mode = $("mockScenario").value;
+    mockBuf.fill(0);
+
+    let midiNote = 0xFF;
+    let flags = 0;
+    let bend = 0;
+
+    if (mode === "manual") {
+      mockBuf.set(mockManual);
+      const bCfg = config.channels[0];
+      if (mockManualBreathOn) {
+        if (mockBuf[0] < bCfg.hyst_low) mockManualBreathOn = false;
+      } else if (mockBuf[0] >= bCfg.hyst_high) {
+        mockManualBreathOn = true;
+      }
+      const rCfg = config.channels[13];
+      if (mockManualRegOn) {
+        if (mockBuf[13] < rCfg.hyst_low) mockManualRegOn = false;
+      } else if (mockBuf[13] >= rCfg.hyst_high) {
+        mockManualRegOn = true;
+      }
+      if (mockManualBreathOn) flags |= FLAG_BREATH;
+      if (mockManualRegOn) flags |= FLAG_REGISTER;
+      midiNote = mockManualBreathOn ? (62 + (mockManualRegOn ? 19 : 0)) : 0xFF;
+      bend = Math.round((mockBuf[1] - 0.5) * 4096);
+    } else if (mode === "optical") {
+      const breath = 0.58 + 0.14 * Math.sin(t * 1.4);
+      mockBuf[0] = breath;
+      mockBuf[1] = 0.35 + 0.1 * Math.sin(t * 2.5);
+      for (let i = 0; i < 7; i++) {
+        const phase = (t * 0.45 + i * 0.16) % 1;
+        mockBuf[2 + i] = 0.5 - 0.5 * Math.cos(phase * Math.PI * 2);
+      }
+      flags = FLAG_BREATH;
+      midiNote = 55 + Math.round(mockBuf[2] * 3 + mockBuf[3] * 2);
+    } else if (mode === "trill") {
+      mockBuf[0] = 0.72 + 0.05 * Math.sin(t * 3.0);
+      mockBuf[1] = 0.38;
+      mockBuf[2] = 1.0; mockBuf[3] = 1.0; mockBuf[4] = 1.0; mockBuf[5] = 0.92;
+      const trPhase = Math.floor(t * 12) % 4;
+      const trEnv = 0.5 + 0.5 * Math.sin(t * 12 * Math.PI * 2);
+      mockBuf[9 + trPhase] = trEnv;
+      mockBuf[18 + (Math.floor(t * 2) % 4)] = 0.9 * smoothstep(0.1, 0.9, (t * 2) % 1);
+      mockBuf[22 + (Math.floor(t * 2 + 1) % 4)] = 0.85 * (1 - smoothstep(0.1, 0.9, (t * 2) % 1));
+      flags = FLAG_BREATH;
+      midiNote = 60 + trPhase;
+    } else if (mode === "mask") {
+      // Hold Open G4 (all holes open) or Throat A4 while grazing lower R1-R3 & pinkies
+      const throat = Math.floor(t * 0.5) % 2 === 1;
+      mockBuf[0] = 0.65 + 0.04 * Math.sin(t * 4);
+      mockBuf[1] = 0.32;
+      if (throat) mockBuf[14] = 0.96; // THROAT_A
+      mockBuf[6] = 0.45 + 0.40 * Math.sin(t * 3.2);
+      mockBuf[7] = 0.35 + 0.35 * Math.sin(t * 4.1 + 1);
+      mockBuf[8] = 0.30 + 0.35 * Math.cos(t * 2.7);
+      mockBuf[19] = Math.max(0, Math.sin(t * 5.0)) * 0.85;
+      mockBuf[23] = Math.max(0, Math.cos(t * 3.8)) * 0.80;
+      flags = FLAG_BREATH;
+      midiNote = throat ? 69 : 67; // Must stay rock-solid A4 / G4
+    } else {
+      // Demo phrase: 6-second cycle with breath ADSR, half-hole gliss, register jump, bite vibrato & trill
+      const p = t % 6.0;
+      const env = p < 0.25 ? p / 0.25 : (p > 5.4 ? Math.max(0, (6.0 - p) / 0.6) : 0.72 + 0.16 * Math.sin(p * 1.8));
+      const noise = (Math.random() - 0.5) * 0.008;
+      mockBuf[0] = Math.max(0, Math.min(1, env + noise));
+      const vib = 0.08 * Math.sin(t * 5.5 * Math.PI * 2) * (p > 1.2 && p < 4.5 ? 1 : 0.2);
+      mockBuf[1] = Math.max(0, Math.min(1, 0.38 + vib + (p > 2.2 && p < 2.8 ? 0.22 : 0)));
+
+      // Thumb + LH/RH holes
+      mockBuf[2] = p > 0.2 ? 0.96 : 0.1;
+      mockBuf[3] = p < 2.0 ? 0.95 : (p < 3.0 ? 0.52 + 0.42 * Math.cos((p - 2.0) * Math.PI) : 0.94); // half-hole sweep
+      mockBuf[4] = p < 4.0 ? 0.93 : 0.15;
+      mockBuf[5] = p < 3.2 ? 0.90 : 0.08;
+      mockBuf[6] = p < 1.8 ? 0.92 : 0.05;
+      mockBuf[7] = p < 1.2 ? 0.90 : 0.04;
+      mockBuf[8] = p < 0.9 ? 0.88 : 0.03;
+
+      // Register key jump in second half of phrase
+      const regOn = p >= 3.0 && p < 5.3;
+      mockBuf[13] = regOn ? 0.95 : 0.02;
+      // RH Trill 1 burst during 4.2..5.1 s
+      if (p > 4.2 && p < 5.1) {
+        mockBuf[9] = 0.5 + 0.5 * Math.sin(t * 11 * Math.PI * 2);
+      }
+      // Subtle pinky press near end
+      mockBuf[18] = p > 4.8 && p < 5.4 ? 0.91 : 0.02;
+      mockBuf[22] = p > 0.3 && p < 0.8 ? 0.89 : 0.02;
+
+      if (mockBuf[0] >= config.channels[0].hyst_high) flags |= FLAG_BREATH;
+      if (regOn) flags |= FLAG_REGISTER;
+      if (mockBuf[0] > 0.86) flags |= FLAG_OVERBLOW;
+      if (flags & FLAG_BREATH) {
+        let closedCount = 0;
+        for (let idx = 2; idx <= 8; idx++) {
+          if (mockBuf[idx] > 0.6) closedCount++;
+        }
+        midiNote = 67 - closedCount * 2 + (regOn ? 19 : 0);
+      }
+      bend = Math.round((mockBuf[1] - 0.38) * 6500);
+    }
+
+    // Add gentle realistic 12-bit analog floor ripple to non-manual signals
+    if (mode !== "manual") {
+      for (let i = 1; i < NUM_CHANNELS; i++) {
+        mockBuf[i] = Math.max(0, Math.min(1, mockBuf[i] + (Math.random() - 0.5) * 0.004));
+      }
+    }
+
+    const pkt = {
+      seq: mockSeq++ & 0xFFFF,
+      timestampUs: mockTimeUs >>> 0,
+      ch: mockBuf,
+      midiNote,
+      flags,
+      pitchBend: Math.max(-8192, Math.min(8191, bend)),
+    };
+    const wire = encodeModeBFrame(pkt, corruptNext);
+    demuxer.pushBytes(wire);
+  }
+
+  // =========================================================================
+  // 8. 60 FPS HiDPI Oscilloscope & UI Render Loop
+  // =========================================================================
+  const scopeCanvas = $("scopeCanvas");
+  const scopeCtx = scopeCanvas.getContext("2d");
+  let scopeW = 600, scopeH = 250;
+
+  function resizeScope() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const rect = scopeCanvas.parentElement.getBoundingClientRect();
+    scopeW = Math.max(200, Math.floor(rect.width));
+    scopeH = Math.max(150, Math.floor(rect.height));
+    scopeCanvas.width = Math.floor(scopeW * dpr);
+    scopeCanvas.height = Math.floor(scopeH * dpr);
+    scopeCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  new ResizeObserver(resizeScope).observe(scopeCanvas.parentElement);
+  resizeScope();
+
+  scopeCanvas.addEventListener("pointermove", (e) => {
+    const rect = scopeCanvas.getBoundingClientRect();
+    scopeHoverX = e.clientX - rect.left;
+  });
+  scopeCanvas.addEventListener("pointerleave", () => {
+    scopeHoverX = null;
+    $("scopeReadout").textContent = "Hover plot for cursor readout";
+  });
+
+  function drawScope() {
+    const ctx = scopeCtx;
+    const w = scopeW;
+    const h = scopeH;
+    const padL = 36, padR = 10, padT = 12, padB = 22;
+    const pw = w - padL - padR;
+    const ph = h - padT - padB;
+
+    ctx.fillStyle = "#080c11";
+    ctx.fillRect(0, 0, w, h);
+
+    // Y grid (0.00..1.00)
+    ctx.font = `10px ${MONO_FONT}`;
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i <= 4; i++) {
+      const yNorm = i / 4;
+      const py = padT + (1 - yNorm) * ph;
+      ctx.strokeStyle = i === 0 || i === 4 ? "#263447" : "#151e29";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(w - padR, py); ctx.stroke();
+      ctx.fillStyle = "#62738a";
+      ctx.fillText(yNorm.toFixed(2), padL - 5, py);
+    }
+
+    // X timebase grid
+    const winSec = parseInt($("timebaseSelect").value, 10) / 1000;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let i = 0; i <= 5; i++) {
+      const frac = i / 5;
+      const px = padL + frac * pw;
+      ctx.strokeStyle = "#151e29";
+      ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, padT + ph); ctx.stroke();
+      ctx.fillStyle = "#62738a";
+      const label = i === 5 ? "0s" : `-${((1 - frac) * winSec).toFixed(winSec < 1 ? 2 : 1)}s`;
+      ctx.fillText(label, px, padT + ph + 5);
+    }
+
+    // Focused channel hysteresis overlay lines
+    const fc = config.channels[focusedCh];
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 1;
+    const yLo = padT + (1 - fc.hyst_low) * ph;
+    const yHi = padT + (1 - fc.hyst_high) * ph;
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.5)";
+    ctx.beginPath(); ctx.moveTo(padL, yLo); ctx.lineTo(w - padR, yLo); ctx.stroke();
+    ctx.strokeStyle = "rgba(52, 211, 153, 0.55)";
+    ctx.beginPath(); ctx.moveTo(padL, yHi); ctx.lineTo(w - padR, yHi); ctx.stroke();
+    ctx.restore();
+
+    if (ringCount < 2) {
+      if (scopeHoverX !== null) $("scopeReadout").textContent = "Waiting for samples...";
+      return;
+    }
+    const newestIdx = (ringHead - 1 + RING_CAP) % RING_CAP;
+    const tNewest = ringTimes[newestIdx];
+    const tStart = tNewest - winSec;
+
+    // Walk backward from newest sample once to find window start index
+    let startOff = 0;
+    for (let k = 0; k < ringCount; k++) {
+      const idx = (newestIdx - k + RING_CAP) % RING_CAP;
+      const t = ringTimes[idx];
+      if (t < tStart || t > tNewest) break;
+      startOff = k;
+    }
+    const sampleSpan = startOff + 1;
+    const useMinMax = sampleSpan > pw * 2;
+    const invWin = 1 / winSec;
+
+    // Draw selected traces (direct plot or alias-free pixel-column min/max decimation)
+    for (let tIdx = 0; tIdx < activeTraces.length; tIdx++) {
+      const chIdx = activeTraces[tIdx];
+      const buf = ringData[chIdx];
+      ctx.strokeStyle = TRACE_COLORS[tIdx];
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+
+      if (!useMinMax) {
+        let started = false;
+        for (let k = startOff; k >= 0; k--) {
+          const idx = (newestIdx - k + RING_CAP) % RING_CAP;
+          const frac = Math.max(0, Math.min(1, (ringTimes[idx] - tStart) * invWin));
+          const px = padL + frac * pw;
+          const py = padT + (1 - buf[idx]) * ph;
+          if (!started) { ctx.moveTo(px, py); started = true; }
+          else ctx.lineTo(px, py);
+        }
+      } else {
+        let started = false;
+        let curCol = -1;
+        let cFirst = 0, cMin = 0, cMax = 0, cLast = 0;
+        const maxCol = Math.max(1, pw - 1);
+        const flushCol = () => {
+          const px = padL + curCol;
+          const yFirst = padT + (1 - cFirst) * ph;
+          const yMin = padT + (1 - cMin) * ph;
+          const yMax = padT + (1 - cMax) * ph;
+          const yLast = padT + (1 - cLast) * ph;
+          if (!started) { ctx.moveTo(px, yFirst); started = true; }
+          else ctx.lineTo(px, yFirst);
+          if (cMin !== cFirst) ctx.lineTo(px, yMin);
+          if (cMax !== cMin) ctx.lineTo(px, yMax);
+          if (cLast !== cMax) ctx.lineTo(px, yLast);
+        };
+        for (let k = startOff; k >= 0; k--) {
+          const idx = (newestIdx - k + RING_CAP) % RING_CAP;
+          const frac = Math.max(0, Math.min(1, (ringTimes[idx] - tStart) * invWin));
+          const col = Math.floor(frac * maxCol);
+          const v = buf[idx];
+          if (col !== curCol) {
+            if (curCol >= 0) flushCol();
+            curCol = col;
+            cFirst = cMin = cMax = cLast = v;
+          } else {
+            if (v < cMin) cMin = v;
+            if (v > cMax) cMax = v;
+            cLast = v;
+          }
+        }
+        if (curCol >= 0) flushCol();
+      }
+      ctx.stroke();
+    }
+
+    // Hover crosshair readout (O(log N) binary search over visible window)
+    if (scopeHoverX !== null && scopeHoverX >= padL && scopeHoverX <= w - padR) {
+      const frac = (scopeHoverX - padL) / pw;
+      const targetT = tStart + frac * winSec;
+      ctx.strokeStyle = "rgba(255,255,255,0.28)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(scopeHoverX, padT); ctx.lineTo(scopeHoverX, padT + ph); ctx.stroke();
+
+      let lo = 0, hi = startOff;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        const midT = ringTimes[(newestIdx - mid + RING_CAP) % RING_CAP];
+        if (midT > targetT) lo = mid + 1;
+        else hi = mid;
+      }
+      let bestIdx = (newestIdx - lo + RING_CAP) % RING_CAP;
+      if (lo > 0) {
+        const prevIdx = (newestIdx - (lo - 1) + RING_CAP) % RING_CAP;
+        if (Math.abs(ringTimes[prevIdx] - targetT) < Math.abs(ringTimes[bestIdx] - targetT)) {
+          bestIdx = prevIdx;
+        }
+      }
+      const parts = [`t=${(ringTimes[bestIdx] - tNewest).toFixed(2)}s`];
+      for (const chIdx of activeTraces) {
+        parts.push(`${CHANNELS[chIdx].name}:${ringData[chIdx][bestIdx].toFixed(3)}`);
+      }
+      $("scopeReadout").textContent = parts.join("  |  ");
+    }
+  }
+
+  function noteName(n) {
+    if (n === 0xFF || n > 127 || n < 0) return "--";
+    return `${NOTE_NAMES[n % 12]}${Math.floor(n / 12) - 1} (${n})`;
+  }
+
+  let lastFrameTs = performance.now();
+  function renderLoop(now) {
+    const dtMs = Math.min(80, Math.max(0, now - lastFrameTs));
+    lastFrameTs = now;
+
+    // Step Mock Mode packets via accurate accumulator so 500/1000 Hz truly stress-tests codec
+    if (mockEnabled && !serialKeepReading) {
+      const rateHz = parseInt($("mockRate").value, 10);
+      const dtUs = Math.round(1_000_000 / rateHz);
+      mockAccum = Math.min(80, mockAccum + (dtMs * rateHz) / 1000);
+      let burst = Math.floor(mockAccum);
+      mockAccum -= burst;
+      while (burst-- > 0) stepMockPacket(dtUs, false);
+    }
+
+    // Update 2 Hz rate telemetry (500 ms window)
+    if (now - stats.lastStatTs >= 500) {
+      const elapsed = (now - stats.lastStatTs) / 1000;
+      stats.hz = Math.round(stats.windowFrames / elapsed);
+      stats.kbps = (stats.windowBytes / elapsed) / 1024;
+      stats.windowFrames = 0;
+      stats.windowBytes = 0;
+      stats.lastStatTs = now;
+    }
+
+    // Update HUD readouts
+    $("statHz").textContent = `${stats.hz} Hz`;
+    $("statKbps").textContent = `${stats.kbps.toFixed(1)} KB/s`;
+    $("statSeq").textContent = String(latestMeta.seq);
+    $("statDrops").textContent = `${stats.droppedPackets} dropped`;
+    const errEl = $("statErr");
+    errEl.textContent = `${stats.crcErrors} / ${stats.frameErrors}`;
+    errEl.className = (stats.crcErrors > 0 || stats.frameErrors > 0) ? "stat-val err" : "stat-val ok";
+    $("statValid").textContent = `${stats.validFrames} valid`;
+    $("statTs").textContent = `${((tsEpochUs + latestMeta.timestampUs) * 1e-6).toFixed(3)} s`;
+    $("statRawLen").textContent = `last frame ${latestMeta.wireLen} B`;
+
+    const mn = latestMeta.midiNote;
+    $("statNote").textContent = noteName(mn);
+    $("statFreq").textContent = (mn <= 127)
+      ? `${(440 * Math.pow(2, (mn - 69) / 12)).toFixed(1)} Hz`
+      : "silent (0xFF)";
+
+    const pb = latestMeta.pitchBend;
+    $("statBend").textContent = (pb >= 0 ? "+" : "") + pb;
+    $("statCents").textContent = `${((pb / 8192) * 200).toFixed(1)} cents (±200c)`;
+
+    $("flagBreath").className = `flag-pill${(latestMeta.flags & FLAG_BREATH) ? " on-breath" : ""}`;
+    $("flagReg").className = `flag-pill${(latestMeta.flags & FLAG_REGISTER) ? " on-reg" : ""}`;
+    $("flagOver").className = `flag-pill${(latestMeta.flags & FLAG_OVERBLOW) ? " on-over" : ""}`;
+    $("flagSleep").className = `flag-pill${(latestMeta.flags & FLAG_SLEEP) ? " on-sleep" : ""}`;
+
+    // Update 26 sensor bars (no DOM allocations)
+    for (let i = 0; i < NUM_CHANNELS; i++) {
+      const ref = barRefs[i];
+      const v = latestCh[i];
+      ref.fill.style.width = `${(v * 100).toFixed(1)}%`;
+      ref.peak.style.left = `${Math.min(99, peakCh[i] * 100).toFixed(1)}%`;
+      ref.valEl.textContent = v.toFixed(2);
+      ref.row.dataset.state = chState[i] === 2 ? "high" : (chState[i] === 1 ? "hyst" : "low");
+    }
+
+    drawScope();
+    drawBreathCurve();
+    requestAnimationFrame(renderLoop);
+  }
+
+  // =========================================================================
+  // 9. Controls, Presets, Profile JSON Import/Export & CSV Snapshot
+  // =========================================================================
+  $("btnConnect").addEventListener("click", connectSerial);
+  $("btnDisconnect").addEventListener("click", disconnectSerial);
+  $("btnMock").addEventListener("click", () => {
+    if (serialKeepReading) {
+      logLine("sys", "Disconnect WebSerial before re-enabling Mock Mode.");
+      return;
+    }
+    mockEnabled = !mockEnabled;
+    mockAccum = 0;
+    if (mockEnabled) resetStreamState();
+    $("btnMock").classList.toggle("active", mockEnabled);
+    $("btnMock").textContent = `Mock Mode: ${mockEnabled ? "ON" : "OFF"}`;
+    syncMockControls();
+    updateLinkBadge();
+  });
+  $("mockRate").addEventListener("change", updateLinkBadge);
+  $("mockScenario").addEventListener("change", () => {
+    const manual = $("mockScenario").value === "manual";
+    $("dragHint").textContent = manual
+      ? "Manual Mode: drag inside any bar to scrub 0.00–1.00"
+      : "Click bar: trace & focus";
+  });
+
+  $("btnInjectCrc").addEventListener("click", () => {
+    if (!mockEnabled || serialKeepReading) return;
+    const rateHz = parseInt($("mockRate").value, 10);
+    stepMockPacket(Math.round(1_000_000 / rateHz), true);
+  });
+  $("btnInjectDrop").addEventListener("click", () => {
+    if (!mockEnabled || serialKeepReading) return;
+    mockSeq = (mockSeq + 3) & 0xFFFF;
+    logLine("sys", "Simulated +3 sequence gap in mock stream.");
+  });
+
+  $("btnSelfTest").addEventListener("click", () => {
+    const res = runProtocolSelfTest();
+    const badge = $("selfTestBadge");
+    badge.textContent = res.ok ? "Self-Test: PASS" : "Self-Test: FAIL";
+    badge.className = `badge ${res.ok ? "ok" : "err"}`;
+    logLine(res.ok ? "sys" : "err", res.ok ? `Protocol check OK — ${res.msg}` : `Protocol check FAIL — ${res.msg}`);
+  });
+
+  // Scope controls & presets
+  $("btnPauseScope").addEventListener("click", () => {
+    scopePaused = !scopePaused;
+    $("btnPauseScope").textContent = scopePaused ? "Resume" : "Pause";
+    $("btnPauseScope").classList.toggle("active", scopePaused);
+  });
+  $("btnClearScope").addEventListener("click", () => {
+    ringHead = 0;
+    ringCount = 0;
+    if (scopeHoverX === null) $("scopeReadout").textContent = "Hover plot for cursor readout";
+  });
+  $("btnResetPeaks").addEventListener("click", () => peakCh.fill(0));
+
+  document.querySelectorAll("[data-preset]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = btn.dataset.preset;
+      if (p === "mouth") activeTraces = [0, 1];
+      else if (p === "opt_lh") activeTraces = [2, 3, 4, 5];
+      else if (p === "opt_rh") activeTraces = [6, 7, 8];
+      else if (p === "trills") activeTraces = [9, 10, 11, 12];
+      syncChannelDecorations();
+    });
+  });
+
+  // Calibration pairs
+  bindPair("deb", (v) => { config.debounce_ms = Math.max(0, Math.min(50, Math.round(v))); });
+  bindPair("hystLow", (v) => {
+    const cc = config.channels[focusedCh];
+    cc.hyst_low = Math.max(0, Math.min(1, v));
+    if (cc.hyst_low > cc.hyst_high) { cc.hyst_high = cc.hyst_low; setPair("hystHigh", cc.hyst_high); }
+    syncChannelDecorations();
+  });
+  bindPair("hystHigh", (v) => {
+    const cc = config.channels[focusedCh];
+    cc.hyst_high = Math.max(0, Math.min(1, v));
+    if (cc.hyst_high < cc.hyst_low) { cc.hyst_low = cc.hyst_high; setPair("hystLow", cc.hyst_low); }
+    syncChannelDecorations();
+  });
+  bindPair("dz", (v) => { config.breath_curve.deadzone = Math.max(0, Math.min(0.25, v)); });
+  bindPair("gain", (v) => { config.breath_curve.gain = Math.max(0.5, Math.min(4.0, v)); });
+  bindPair("gamma", (v) => { config.breath_curve.gamma = Math.max(0.4, Math.min(3.0, v)); });
+
+  $("btnSendDebounce").addEventListener("click", () => sendCommand(`SET_DEBOUNCE ${config.debounce_ms}`));
+  $("btnSendHyst").addEventListener("click", () => {
+    const cc = config.channels[focusedCh];
+    sendCommand(`SET_HYST ${cc.ch} ${cc.hyst_low.toFixed(2)} ${cc.hyst_high.toFixed(2)}`);
+  });
+  $("btnApplyKeysHyst").addEventListener("click", () => {
+    const lo = config.channels[focusedCh].hyst_low;
+    const hi = config.channels[focusedCh].hyst_high;
+    for (let i = 2; i < NUM_CHANNELS; i++) {
+      config.channels[i].hyst_low = lo;
+      config.channels[i].hyst_high = hi;
+    }
+    syncChannelDecorations();
+    logLine("sys", `Copied LOW=${lo.toFixed(2)} HIGH=${hi.toFixed(2)} to channels 2..25 (click Push Profile to send).`);
+  });
+  $("btnSendBreath").addEventListener("click", () => {
+    const b = config.breath_curve;
+    sendCommand(`SET_BREATH_CURVE ${b.deadzone.toFixed(3)} ${b.gain.toFixed(2)} ${b.gamma.toFixed(2)}`);
+  });
+  $("btnCalRest").addEventListener("click", () => sendCommand("CAL_CAPTURE_REST"));
+  $("btnCalPressed").addEventListener("click", () => sendCommand("CAL_CAPTURE_PRESSED"));
+  $("btnDumpConfig").addEventListener("click", () => sendCommand("DUMP_CONFIG"));
+
+  function finiteOr(val, fallback) {
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+  }
+
+  // JSON Export / Import / Paced Push
+  $("btnExportJson").addEventListener("click", () => {
+    const blob = new Blob([JSON.stringify(config, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "eclarinet_calibration.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    logLine("sys", "Exported eclarinet_calibration.json");
+  });
+
+  $("btnImportJson").addEventListener("click", () => $("fileImportJson").click());
+  $("fileImportJson").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const obj = JSON.parse(await file.text());
+      if (obj.schema !== "eclarinet-cal-v1" || !Array.isArray(obj.channels) || obj.channels.length !== NUM_CHANNELS) {
+        throw new Error("Expected schema='eclarinet-cal-v1' with 26 channels.");
+      }
+      config.debounce_ms = Math.max(0, Math.min(50, Math.round(finiteOr(obj.debounce_ms, 12))));
+      config.breath_curve = {
+        deadzone: Math.max(0, Math.min(0.25, finiteOr(obj.breath_curve?.deadzone, 0.04))),
+        gain: Math.max(0.5, Math.min(4.0, finiteOr(obj.breath_curve?.gain, 1.15))),
+        gamma: Math.max(0.4, Math.min(3.0, finiteOr(obj.breath_curve?.gamma, 1.25))),
+      };
+      for (let i = 0; i < NUM_CHANNELS; i++) {
+        const src = obj.channels[i] || {};
+        const defLo = i === 0 ? 0.08 : (i === 1 ? 0.25 : 0.35);
+        const defHi = i === 0 ? 0.14 : (i === 1 ? 0.35 : 0.60);
+        const lo = Math.max(0, Math.min(1, finiteOr(src.hyst_low, defLo)));
+        const hi = Math.max(lo, Math.min(1, finiteOr(src.hyst_high, Math.max(lo, defHi))));
+        config.channels[i] = {
+          ch: i,
+          name: CHANNELS[i].name,
+          hyst_low: lo,
+          hyst_high: hi,
+          cal_rest: Math.max(0, Math.min(1, finiteOr(src.cal_rest, 0))),
+          cal_pressed: Math.max(0, Math.min(1, finiteOr(src.cal_pressed, 1))),
+        };
+      }
+      setPair("deb", config.debounce_ms);
+      setPair("dz", config.breath_curve.deadzone);
+      setPair("gain", config.breath_curve.gain);
+      setPair("gamma", config.breath_curve.gamma);
+      focusChannel(focusedCh, false);
+      logLine("sys", `Imported profile from ${file.name}`);
+    } catch (err) {
+      logLine("err", `! Import failed: ${err.message}`);
+    }
+  });
+
+  $("btnPushProfile").addEventListener("click", async () => {
+    if (pushInFlight) return;
+    if (!serialWriter && !mockEnabled) {
+      logLine("sys", "(No active link — enable Mock Mode or connect WebSerial.)");
+      return;
+    }
+    pushInFlight = true;
+    $("btnPushProfile").disabled = true;
+    const startedOnSerial = Boolean(serialWriter);
+    const b = config.breath_curve;
+    const cmds = [
+      `SET_DEBOUNCE ${config.debounce_ms}`,
+      `SET_BREATH_CURVE ${b.deadzone.toFixed(3)} ${b.gain.toFixed(2)} ${b.gamma.toFixed(2)}`,
+      ...config.channels.map((cc) => `SET_HYST ${cc.ch} ${cc.hyst_low.toFixed(2)} ${cc.hyst_high.toFixed(2)}`),
+    ];
+    logLine("sys", `Pushing ${cmds.length} commands (25 ms pacing)...`);
+    try {
+      for (const c of cmds) {
+        if (startedOnSerial ? !serialWriter : !mockEnabled) {
+          logLine("err", "! Profile push aborted (link closed).");
+          return;
+        }
+        await sendCommand(c);
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      logLine("sys", "Profile push complete.");
+    } finally {
+      pushInFlight = false;
+      $("btnPushProfile").disabled = false;
+    }
+  });
+
+  // CSV Snapshot of current ring buffer
+  $("btnCsvExport").addEventListener("click", () => {
+    if (ringCount === 0) {
+      logLine("sys", "No samples in buffer to export.");
+      return;
+    }
+    const header = ["t_sec", ...CHANNELS.map((c) => c.name)].join(",");
+    const lines = [header];
+    const start = (ringHead - ringCount + RING_CAP) % RING_CAP;
+    for (let k = 0; k < ringCount; k++) {
+      const idx = (start + k) % RING_CAP;
+      const row = [ringTimes[idx].toFixed(6)];
+      for (let c = 0; c < NUM_CHANNELS; c++) row.push(ringData[c][idx].toFixed(4));
+      lines.push(row.join(","));
+    }
+    const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "eclarinet_trace_snapshot.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    logLine("sys", `Exported ${ringCount} samples to eclarinet_trace_snapshot.csv`);
+  });
+
+  // Manual CLI bar
+  $("btnCliSend").addEventListener("click", () => {
+    const inp = $("cliInput");
+    sendCommand(inp.value);
+    inp.value = "";
+  });
+  $("cliInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      sendCommand($("cliInput").value);
+      $("cliInput").value = "";
+    }
+  });
+  $("btnClearLog").addEventListener("click", () => { logBox.textContent = ""; });
+
+  // =========================================================================
+  // 10. Boot
+  // =========================================================================
+  if (!("serial" in navigator)) $("serialNotice").style.display = "block";
+  buildChannelGrid();
+  focusChannel(0, false);
+  syncMockControls();
+  updateLinkBadge();
+
+  const initTest = runProtocolSelfTest();
+  const badge = $("selfTestBadge");
+  badge.textContent = initTest.ok ? "Self-Test: PASS" : "Self-Test: FAIL";
+  badge.className = `badge ${initTest.ok ? "ok" : "err"}`;
+  logLine(initTest.ok ? "sys" : "err", initTest.ok ? `Boot ${initTest.msg}` : initTest.msg);
+  logLine("sys", "Mock Mode ON — running full COBS/CRC-16 wire codec at 500 Hz.");
+
+  requestAnimationFrame(renderLoop);
+})();
+</script>
+</body>
+</html>

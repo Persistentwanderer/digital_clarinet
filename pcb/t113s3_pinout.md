@@ -46,7 +46,7 @@ Keep both crystals and their load capacitors directly adjacent to Pins 22–25 w
 | **21** | `REFCLK-OUT` | `NC` | Leave unconnected | Optional 24 MHz buffered clock output |
 | **25** | `X32KIN` | `XTAL32K_IN` | 32.768 kHz crystal (`CL = 12.5 pF`) + `22 pF` (C0G) to `GND` | RTC / low-power clock input |
 | **24** | `X32KOUT` | `XTAL32K_OUT` | Other leg of 32.768 kHz crystal + `22 pF` (C0G) to `GND` *(+ optional `680 kΩ` across crystal)* | RTC clock output |
-| **27** | `RESET` | `T113_RST_N` | **`10 kΩ` pull-up to `+1V8_LDOA`** + `100 nF` to `GND` + `SW_RST` button to `GND` | Active-low hardware reset (1.8 V domain) |
+| **27** | `RESET` | `T113_RST_N` | **`10 kΩ` pull-up to `+1V8_LDOA`** + `10 µF` to `GND` (~100 ms hold) + `SW_RST` button to `GND` | Active-low hardware reset (1.8 V domain, >64 ms requirement) |
 | **Check C5197687** | `FEL` | `T113_FEL_N` | `10 kΩ` pull-up to `+3V3_DIG` + `SW_FEL` button to `GND` | Hold LOW on power-up/reset to force USB FEL flashing mode |
 | **47** | `DZQ` | `DDR_ZQ` | **`240 Ω ±1%` resistor to `GND`** (mandatory) | Internal 128 MB DDR3 impedance calibration reference |
 
@@ -94,8 +94,8 @@ Place `33 Ω` series resistors on all `I2S1` clock/data lines close to `U1` to e
 | --- | --- | --- | --- | --- | --- |
 | **80** | `PB6` | `UART3-TX` | `ESP_TO_T113_RX` | `U2` ESP32-S3 `GPIO18` (`RX1`) | T113-S3 status/ack back to ESP32-S3 |
 | **79** | `PB7` | `UART3-RX` | `ESP_TO_T113_TX` | `U2` ESP32-S3 `GPIO17` (`TX1`) | **2 Mbps COBS 26-channel sensor stream** |
-| **86** | `PB2` | `UART4-TX` | `T113_DBG_TX` | 3-pin debug pad `TP_TX` | Linux U-Boot / kernel serial console (115200 baud) |
-| **85** | `PB3` | `UART4-RX` | `T113_DBG_RX` | 3-pin debug pad `TP_RX` | Linux serial console input |
+| **86** | `PB2` | `UART4-TX` | `T113_DBG_TX` | `J11` (`C160404` 4-pin JST-SH Pin 2) | Linux U-Boot / kernel serial console (115200 baud) |
+| **85** | `PB3` | `UART4-RX` | `T113_DBG_RX` | `J11` (`C160404` 4-pin JST-SH Pin 3) | Linux serial console input |
 | **84** | `PB4` | `GPIO` | `T113_STAT_LED` | Optional `1 kΩ` + SMD LED to `GND` | Heartbeat / audio-ready status LED |
 | **82** | `PB5` | `GPIO` | `ESP_SYNC_IRQ` | Optional wire to `U2` ESP32-S3 `GPIO10` | Optional hardware wake/sync trigger |
 | **Check C5197687** | `USB0-DP`, `USB0-DM` | `USB0 DRD` | `T113_USB0_DP/DM` | 4-pin test pads (`DP/DM/5V/GND`) | Emergency FEL flashing & USB gadget SSH access |

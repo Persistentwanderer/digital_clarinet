@@ -20,7 +20,9 @@ PARTS=(
   "C165948"   # TYPE-C-31-M-12 16-pin USB-C receptacle
   "C91145"    # TF-01A push-push microSD card slot
   "C2884926"  # PJ-320A 3.5mm stereo TRS headphone jack
-  "C160404"   # SH1.0-6P 1.0mm 6-pin SMD JST-SH sensor plate header
+  "C160404"   # JST SM04B-SRSS-TB 4-pin 1.0mm SMD (Mouthpiece + T113 UART4 debug)
+  "C160405"   # JST SM06B-SRSS-TB 6-pin 1.0mm SMD (Lower Optical, Trills, LH/RH Pinky)
+  "C160406"   # JST SM07B-SRSS-TB 7-pin 1.0mm SMD (Upper Optical, Register/Throat/Slivers)
   "C295747"   # JST S2B-PH-SM4-TB 2-pin 2.0mm SMD LiPo battery header
   "C318884"   # TS-1187A-B-A-B SMD tactile switch (RESET/BOOT/FEL)
 )

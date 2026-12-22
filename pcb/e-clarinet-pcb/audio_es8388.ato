@@ -50,6 +50,15 @@ module AudioStage:
     codec.VMID ~> c_vmid ~> power_ana.lv
     codec.VREF ~> c_vref ~> power_ana.lv
 
+    # --- Power the integrated headphone output stage & decouple DACVREF ---
+    codec.HPVDD ~ avdd_filt
+    codec.HPGND ~ power_ana.lv
+
+    c_hpvdd = new Capacitor; c_hpvdd.capacitance = 100nF +/- 10%; c_hpvdd.max_voltage = 16V to 50V; c_hpvdd.package = "0603"
+    c_dacvref = new Capacitor; c_dacvref.capacitance = 10uF +/- 20%; c_dacvref.max_voltage = 10V to 25V; c_dacvref.package = "0603"
+    avdd_filt ~> c_hpvdd ~> power_ana.lv
+    codec.DACVREF ~> c_dacvref ~> power_ana.lv
+
     # --- Digital I2S & I2C Control (CE=GND locks I2C address to 0x10) ---
     codec.CE ~ power_dig.lv
     codec.MCLK ~ i2s_mclk

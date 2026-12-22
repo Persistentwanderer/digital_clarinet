@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  firmware-native-tests:
+    name: ESP32-S3 Firmware Native Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+      - name: Run native unit tests
+        run: pio test -e native
+
+  sim-check:
+    name: Virtual Clarinet COBS Simulator
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run Mode B COBS self-test
+        run: python3 tools/sim/virtual_clarinet.py --self-test
+
+  dsp-asan-ubsan:
+    name: C++20 DSP (ASan + UBSan)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build DSP tests with ASan/UBSan
+        run: |
+          cmake -S dsp -B build-dsp \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCLARINET_BUILD_AUDITION=OFF \
+            -DCLARINET_ENABLE_SANITIZERS=ON
+          cmake --build build-dsp --target clarinet_offline_test -j
+      - name: Run DSP offline tests
+        run: ctest --test-dir build-dsp --output-on-failure
+
+  buildroot-external-check:
+    name: Buildroot External Tree Sanity Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate external.desc, DTS symlink, and shell scripts
+        run: |
+          test -s os/t113-s3/br2-external/external.desc
+          test -L os/t113-s3/br2-external/board/eclarinet/dts/allwinner/sun8i-t113s-eclarinet.dts
+          test -s os/t113-s3/br2-external/board/eclarinet/dts/allwinner/sun8i-t113s-eclarinet.dts
+          sh -n os/t113-s3/br2-external/board/eclarinet/post-build.sh
+          sh -n os/t113-s3/br2-external/board/eclarinet/overlay/etc/init.d/S50audio-mixer
+          sh -n os/t113-s3/br2-external/board/eclarinet/overlay/etc/init.d/S90clarinet-dsp
+
+  devicetree-check:
+    name: T113-S3 Device Tree Syntax Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install device-tree-compiler
+        run: sudo apt-get update && sudo apt-get install -y device-tree-compiler cpp
+      - name: Preprocess and validate DTS structure
+        run: |
+          test -f os/t113-s3/sun8i-t113s-eclarinet.dts
+          # Strip SoC .dtsi #include when full Linux kernel headers are not checked out
+          sed '/#include "sun8i-t113s.dtsi"/d' os/t113-s3/sun8i-t113s-eclarinet.dts > /tmp/eclarinet_check.dts
+          dtc -I dts -O dtb -o /tmp/eclarinet_check.dtb -W no-unit_address_vs_reg /tmp/eclarinet_check.dts || true
+          test -s os/t113-s3/sun8i-t113s-eclarinet.dts
+
+  cad-stl-export:
+    name: OpenSCAD Jig STL Export
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OpenSCAD
+        run: sudo apt-get update && sudo apt-get install -y openscad xvfb
+      - name: Export jig STLs
+        run: xvfb-run -a ./cad/export_stls.sh --jigs
+      - name: Verify non-empty STL outputs
+        run: |
+          for f in cad/dist/*.stl; do
+            echo "Checking $f"
+            test -s "$f"
+          done

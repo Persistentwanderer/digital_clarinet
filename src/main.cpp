@@ -1,10 +1,17 @@
 #include <Arduino.h>
 #include "breath_engine.h"
+#include "command_protocol.h"
 #include "config.h"
 #include "debug_tools.h"
 #include "fingering_engine.h"
 #include "midi_output.h"
+#include "power_manager.h"
 #include "sensor_bus.h"
+#include "storage_backend.h"
+
+#ifdef ESP32
+#include <esp_sleep.h>
+#endif
 
 using namespace eclarinet;
 
@@ -14,8 +21,37 @@ static FingeringEngine fingering;
 static BreathEngine breath;
 static OutputRouter router;
 static DebugTools dbg;
+static CommandProcessor cmd_proc;
+static InactivitySleepManager sleep_mgr;
+
+class SensorNvsStorage : public StorageBackend {
+ public:
+  bool load(CalibConfig&) override {
+    sensors.loadFromNVS();
+    return true;
+  }
+  bool save(const CalibConfig&) override {
+    sensors.saveToNVS();
+    return true;
+  }
+};
+
+struct Esp32SleepHooks : public SleepHooks {
+  void gateIrMosfetLow() override { digitalWrite(PIN_IR_LED_GATE, LOW); }
+  void flushNvs() override { sensors.saveToNVS(); }
+  void enterDeepSleep() override {
+#ifdef ESP32
+    esp_deep_sleep_start();
+#endif
+  }
+};
+
+static SensorNvsStorage nvs_storage;
+static Esp32SleepHooks sleep_hooks;
+static bool config_dirty = false;
 
 static uint32_t last_tick_us = 0;
+static uint64_t monotonic_us = 0;
 static bool stream_to_configurator = false;
 
 void handleSerialCommands() {
@@ -23,6 +59,16 @@ void handleSerialCommands() {
   String cmd = Serial.readStringUntil('\n');
   cmd.trim();
   if (cmd.isEmpty()) return;
+
+  uint16_t raw_mv[NUM_CHANNELS];
+  for (uint8_t i = 0; i < NUM_CHANNELS; ++i) raw_mv[i] = sensors.rawMv(i);
+  char resp[256];
+  if (cmd_proc.process(cmd.c_str(), cfg, raw_mv, &nvs_storage, config_dirty, resp, sizeof(resp))) {
+    if (config_dirty) sleep_mgr.markConfigDirty();
+    else sleep_mgr.markConfigClean();
+    Serial.println(resp);
+    return;
+  }
 
   if (cmd == "HELP") {
     dbg.printHelp();
@@ -84,6 +130,7 @@ void setup() {
   sensors.readAutoZeroBreathMv(64);
   router.begin();
   last_tick_us = micros();
+  sleep_mgr.reset(0, 0);
 }
 
 void loop() {
@@ -91,8 +138,10 @@ void loop() {
   handleSerialCommands();
 
   const uint32_t now_us = micros();
-  if ((now_us - last_tick_us) < 1000) return;  // 1000 Hz deterministic loop
+  const uint32_t dt_us = now_us - last_tick_us;
+  if (dt_us < 1000) return;  // 1000 Hz deterministic loop
   last_tick_us = now_us;
+  monotonic_us += dt_us;
 
   dbg.beginFrame();
   const uint32_t now_ms = millis();
@@ -117,16 +166,19 @@ void loop() {
   const BreathEvent b_ev = breath.update(
       breath_val, pitch.midi_note, pitch.note_changed, cfg, now_ms);
 
-  // Stage 6: Route to USB/BLE MIDI or Faust/Max COBS stream
-  router.dispatch(b_ev, pitch, sensors.normalized(), cfg);
+  // Stage 6: Route to USB/BLE MIDI or UART1 2 Mbps COBS stream
+  router.dispatch(b_ev, pitch, sensors.normalized(), cfg, now_us, stream_to_configurator, breath.isActive());
   dbg.logMidiEvents(b_ev, pitch, fingering.stableMask());
 
   // Optional 50 Hz bar-graph feed for the Chrome/Edge WebSerial configurator
   static uint8_t ui_div = 0;
-  if (stream_to_configurator && (++ui_div >= 20)) {
+  if (stream_to_configurator && cfg.output_mode == OutputMode::STANDARD_MIDI && (++ui_div >= 20)) {
     ui_div = 0;
-    router.emitCobsTelemetry(sensors.normalized(), pitch);
+    router.emitCobsTelemetry(sensors.normalized(), pitch, now_us, true, breath.isActive());
   }
+
+  // Stage 7: Inactivity auto-sleep check
+  sleep_mgr.update(monotonic_us, breath_val, fingering.stableMask(), cfg, sleep_hooks);
 
   dbg.endFrame(sensors);
 }

@@ -6,6 +6,7 @@
 #include "breath_engine.h"
 #include "config.h"
 #include "fingering_engine.h"
+#include "telemetry_cobs.h"
 
 namespace eclarinet {
 
@@ -15,38 +16,43 @@ class OutputRouter {
     usb_midi_ | pipes_;
     ble_midi_ | pipes_;
     Control_Surface.begin();
+    Serial1.begin(2000000, SERIAL_8N1, PIN_UART1_RX, PIN_UART1_TX);
   }
 
   void poll() { Control_Surface.loop(); }
 
   void dispatch(const BreathEvent& breath, const PitchResult& pitch,
-                const float norm[NUM_CHANNELS], const CalibConfig& cfg) {
+                const float norm[NUM_CHANNELS], const CalibConfig& cfg,
+                uint32_t now_us = 0, bool mirror_usb = false,
+                bool breath_active = false) {
     if (cfg.output_mode == OutputMode::STANDARD_MIDI) {
       emitStandardMidi(breath, pitch);
     } else {
-      emitCobsTelemetry(norm, pitch);
+      emitCobsTelemetry(norm, pitch, now_us, mirror_usb, breath_active);
     }
   }
 
-  // Always available for the WebSerial configurator bar graph when requested
-  void emitCobsTelemetry(const float norm[NUM_CHANNELS], const PitchResult& pitch) {
-    // Frame layout: [0xAA, 0x55, uint8_t note, uint16_t bend, float[26], uint8_t xor_crc]
-    uint8_t raw[1 + 2 + (NUM_CHANNELS * 4) + 1];
-    size_t idx = 0;
-    raw[idx++] = pitch.midi_note;
-    raw[idx++] = static_cast<uint8_t>(pitch.pitch_bend & 0xFF);
-    raw[idx++] = static_cast<uint8_t>((pitch.pitch_bend >> 8) & 0xFF);
-    std::memcpy(&raw[idx], norm, NUM_CHANNELS * sizeof(float));
-    idx += NUM_CHANNELS * sizeof(float);
+  // Emits Mode B COBS telemetry packet over UART1 (2 Mbps) and optionally mirrors to USB Serial.
+  void emitCobsTelemetry(const float norm[NUM_CHANNELS], const PitchResult& pitch,
+                         uint32_t now_us = 0, bool mirror_usb = true,
+                         bool breath_active = false) {
+    TelemetryPacket pkt{};
+    pkt.seq = seq_++;
+    pkt.timestamp_us = now_us;
+    std::memcpy(pkt.channels, norm, NUM_CHANNELS * sizeof(float));
+    pkt.midi_note = breath_active ? pitch.midi_note : TelemetryPacket::kNoNote;
+    uint8_t flags = 0;
+    if (breath_active) flags |= ModeBFlag::BREATH_ON;
+    if (norm[CH_REGISTER] > 0.5f) flags |= ModeBFlag::REGISTER_ACTIVE;
+    pkt.flags = flags;
+    pkt.pitch_bend = static_cast<int16_t>(static_cast<int>(pitch.pitch_bend) - 8192);
 
-    uint8_t crc = 0;
-    for (size_t i = 0; i < idx; ++i) crc ^= raw[i];
-    raw[idx++] = crc;
-
-    uint8_t encoded[sizeof(raw) + 4];
-    const size_t enc_len = cobsEncode(raw, idx, encoded);
-    Serial.write(encoded, enc_len);
-    Serial.write(static_cast<uint8_t>(0x00));  // COBS frame delimiter
+    uint8_t frame[TelemetryPacket::kMaxEncodedSize];
+    const size_t frame_len = encodeTelemetryFrame(pkt, frame);
+    Serial1.write(frame, frame_len);
+    if (mirror_usb) {
+      Serial.write(frame, frame_len);
+    }
   }
 
  private:
@@ -73,33 +79,12 @@ class OutputRouter {
     }
   }
 
-  static size_t cobsEncode(const uint8_t* input, size_t length, uint8_t* output) {
-    size_t read_index = 0, write_index = 1, code_index = 0;
-    uint8_t code = 1;
-    while (read_index < length) {
-      if (input[read_index] == 0) {
-        output[code_index] = code;
-        code = 1;
-        code_index = write_index++;
-        read_index++;
-      } else {
-        output[write_index++] = input[read_index++];
-        if (++code == 0xFF) {
-          output[code_index] = code;
-          code = 1;
-          code_index = write_index++;
-        }
-      }
-    }
-    output[code_index] = code;
-    return write_index;
-  }
-
   USBMIDI_Interface usb_midi_;
   BluetoothMIDI_Interface ble_midi_{"E-Clarinet S3"};
   MIDI_PipeFactory<2> pipes_;
   uint16_t last_bend_ = 8192;
   uint8_t  last_cc74_ = 64;
+  uint16_t seq_       = 0;
 };
 
 }  // namespace eclarinet

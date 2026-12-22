@@ -75,6 +75,7 @@ module PowerSubsystem:
     power_3v3_ana = new ElectricPower
     usb_dp = new Electrical
     usb_dm = new Electrical
+    t113_pwr_en = new Electrical  # Pull LOW in BLE-MIDI-only mode to shut down T113-S3 bucks
 
     vbus = new ElectricPower
     vbat = new ElectricPower
@@ -142,23 +143,25 @@ module PowerSubsystem:
     r_en33 = new Resistor; r_en33.resistance = 100kohm +/- 1%; r_en33.package = "0603"
     vsys.hv ~> r_en33 ~> buck_3v3.enable
 
-    # --- Buck 2: +1V5_DDR (RC-delayed after +3V3_DIG) ---
+    # --- Buck 2: +1V5_DDR (RC-delayed ~10ms after +3V3_DIG; gated by t113_pwr_en) ---
     buck_1v5 = new SY8089Buck
     buck_1v5.v_out = 1.5V
     buck_1v5.power_in ~ vsys
     buck_1v5.power_out ~ power_1v5_ddr
     r_seq15 = new Resistor; r_seq15.resistance = 10kohm +/- 1%; r_seq15.package = "0603"
-    c_seq15 = new Capacitor; c_seq15.capacitance = 100nF +/- 10%; c_seq15.max_voltage = 16V to 50V; c_seq15.package = "0603"
-    power_3v3_dig.hv ~> r_seq15 ~> buck_1v5.enable
+    c_seq15 = new Capacitor; c_seq15.capacitance = 1uF +/- 10%; c_seq15.max_voltage = 16V to 50V; c_seq15.package = "0603"
+    r_t113_pu = new Resistor; r_t113_pu.resistance = 100kohm +/- 1%; r_t113_pu.package = "0603"
+    power_3v3_dig.hv ~> r_t113_pu ~> t113_pwr_en
+    t113_pwr_en ~> r_seq15 ~> buck_1v5.enable
     buck_1v5.enable ~> c_seq15 ~> vsys.lv
 
-    # --- Buck 3: +0V9_CORE (RC-delayed after +1V5_DDR) ---
+    # --- Buck 3: +0V9_CORE (RC-delayed ~10ms after +1V5_DDR) ---
     buck_0v9 = new SY8089Buck
     buck_0v9.v_out = 0.9V
     buck_0v9.power_in ~ vsys
     buck_0v9.power_out ~ power_0v9_core
     r_seq09 = new Resistor; r_seq09.resistance = 10kohm +/- 1%; r_seq09.package = "0603"
-    c_seq09 = new Capacitor; c_seq09.capacitance = 100nF +/- 10%; c_seq09.max_voltage = 16V to 50V; c_seq09.package = "0603"
+    c_seq09 = new Capacitor; c_seq09.capacitance = 1uF +/- 10%; c_seq09.max_voltage = 16V to 50V; c_seq09.package = "0603"
     power_1v5_ddr.hv ~> r_seq09 ~> buck_0v9.enable
     buck_0v9.enable ~> c_seq09 ~> vsys.lv
 

@@ -1,0 +1,39 @@
+#pragma experiment("BRIDGE_CONNECT")
+#pragma experiment("FOR_LOOP")
+
+import Capacitor, ElectricPower, Electrical
+
+# Lightweight 2-layer carrier template for 4-key SS49E linear Hall strips.
+# Matches mainboard J7 (Trills), J9 (LH Pinkies), and J10 (RH Pinkies):
+#   6-pin JST-SH (C160405): [1]=3V3_ANA, [2]=KEY0, [3]=KEY1, [4]=KEY2, [5]=KEY3, [6]=GND
+
+module HallSensorCell:
+    power_ana = new ElectricPower
+    out = new Electrical
+
+    # Flat TO-92 SS49E pads (1=VCC, 2=GND, 3=OUT)
+    vcc = new Electrical
+    gnd = new Electrical
+    sig = new Electrical
+
+    vcc ~ power_ana.hv
+    gnd ~ power_ana.lv
+    sig ~ out
+
+
+module Hall4KeyStrip:
+    """4-key linear Hall carrier strip (28 x 67 mm, 12 mm pitch) for 6-pin JST-SH."""
+    power_ana = new ElectricPower
+    sig = new Electrical[4]
+
+    c_dec = new Capacitor[4]
+    cells = new HallSensorCell[4]
+
+    for i in [0, 1, 2, 3]:
+        c_dec[i].capacitance = 100nF +/- 10%
+        c_dec[i].max_voltage = 16V to 50V
+        c_dec[i].package = "0603"
+        power_ana.hv ~> c_dec[i] ~> power_ana.lv
+
+        cells[i].power_ana ~ power_ana
+        cells[i].out ~ sig[i]

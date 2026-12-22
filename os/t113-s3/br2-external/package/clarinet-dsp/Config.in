@@ -1,0 +1,10 @@
+config BR2_PACKAGE_CLARINET_DSP
+	bool "clarinet-dsp"
+	depends on BR2_INSTALL_LIBSTDCPP
+	select BR2_PACKAGE_ALSA_LIB
+	help
+	  Allocation-free C++20 hybrid clarinet synthesis engine driving
+	  ALSA (I2S1 -> ES8388) from the ESP32-S3 COBS UART stream.
+
+comment "clarinet-dsp needs a toolchain w/ C++"
+	depends on !BR2_INSTALL_LIBSTDCPP

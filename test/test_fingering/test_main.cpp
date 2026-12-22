@@ -239,6 +239,46 @@ void test_partial_vent_handoff_no_double_bend() {
   TEST_ASSERT_EQUAL_UINT16(8192, res.pitch_bend);
 }
 
+void test_top_down_acoustic_care_mask() {
+  // Grazing lower-joint (R1-R3) or pinky keys must NOT drop upper-column notes.
+  const uint32_t graze_rh_pinky = makeMask({
+      CH_HOLE_R1, CH_HOLE_R2, CH_HOLE_R3,
+      CH_LP_E_B, CH_LP_F_C, CH_LP_FS_CS, CH_LP_GS_DS,
+      CH_RP_E_B, CH_RP_F_C, CH_RP_FS_CS, CH_RP_GS_DS});
+  const uint32_t graze_l2_l3_rh_pinky = graze_rh_pinky | makeMask({CH_HOLE_L2, CH_HOLE_L3});
+
+  // Throat register: Open G4 (67), Throat G#4 (68), Throat A4 (69), Throat Bb4 (70)
+  TEST_ASSERT_EQUAL_UINT8(67, FingeringEngine::lookupBoehmNote(graze_l2_l3_rh_pinky));
+  TEST_ASSERT_EQUAL_UINT8(68, FingeringEngine::lookupBoehmNote(keyBit(CH_THROAT_GS) | graze_l2_l3_rh_pinky));
+  TEST_ASSERT_EQUAL_UINT8(69, FingeringEngine::lookupBoehmNote(keyBit(CH_THROAT_A) | graze_l2_l3_rh_pinky));
+  TEST_ASSERT_EQUAL_UINT8(70, FingeringEngine::lookupBoehmNote(keyBit(CH_REGISTER) | keyBit(CH_THROAT_A) | graze_l2_l3_rh_pinky));
+
+  // Upper chalumeau: F#4 (66), F4 (65), D4 (62)
+  TEST_ASSERT_EQUAL_UINT8(66, FingeringEngine::lookupBoehmNote(keyBit(CH_HOLE_L1) | graze_l2_l3_rh_pinky));
+  TEST_ASSERT_EQUAL_UINT8(65, FingeringEngine::lookupBoehmNote(keyBit(CH_HOLE_THUMB) | graze_l2_l3_rh_pinky));
+  TEST_ASSERT_EQUAL_UINT8(62, FingeringEngine::lookupBoehmNote(
+      makeMask({CH_HOLE_THUMB, CH_HOLE_L1, CH_HOLE_L2}) | graze_rh_pinky));
+
+  // Upper clarion: C6 (84), A5 (81)
+  // Note: full RH_ALL on RT 12- intentionally resolves to long resonant altissimo F#6 (90).
+  const uint32_t graze_a5 = makeMask({
+      CH_HOLE_R1, CH_HOLE_R2,
+      CH_LP_E_B, CH_LP_F_C, CH_LP_FS_CS, CH_LP_GS_DS,
+      CH_RP_E_B, CH_RP_F_C, CH_RP_FS_CS, CH_RP_GS_DS});
+  TEST_ASSERT_EQUAL_UINT8(84, FingeringEngine::lookupBoehmNote(
+      makeMask({CH_REGISTER, CH_HOLE_THUMB}) | keyBit(CH_HOLE_L3) | graze_rh_pinky));
+  TEST_ASSERT_EQUAL_UINT8(81, FingeringEngine::lookupBoehmNote(
+      makeMask({CH_REGISTER, CH_HOLE_THUMB, CH_HOLE_L1, CH_HOLE_L2}) | graze_a5));
+  TEST_ASSERT_EQUAL_UINT8(90, FingeringEngine::lookupBoehmNote(
+      makeMask({CH_REGISTER, CH_HOLE_THUMB, CH_HOLE_L1, CH_HOLE_L2}) | graze_rh_pinky));
+
+  // E4 (64) ignores L3, R3, and pinkies (while preserving forked Eb4 on R1/R2)
+  TEST_ASSERT_EQUAL_UINT8(64, FingeringEngine::lookupBoehmNote(
+      makeMask({CH_HOLE_THUMB, CH_HOLE_L1, CH_HOLE_L3, CH_HOLE_R3, CH_LP_E_B, CH_RP_GS_DS})));
+  TEST_ASSERT_EQUAL_UINT8(63, FingeringEngine::lookupBoehmNote(
+      makeMask({CH_HOLE_THUMB, CH_HOLE_L1, CH_HOLE_R1})));
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_break_crossing_debounce);
@@ -248,5 +288,6 @@ int main() {
   RUN_TEST(test_forked_and_sliver_alternates);
   RUN_TEST(test_side_key_trills);
   RUN_TEST(test_partial_vent_handoff_no_double_bend);
+  RUN_TEST(test_top_down_acoustic_care_mask);
   return UNITY_END();
 }

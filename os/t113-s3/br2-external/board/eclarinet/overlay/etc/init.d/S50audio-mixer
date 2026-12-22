@@ -1,0 +1,29 @@
+#!/bin/sh
+# Initialize Everest ES8388 playback path at a safe starting volume (~-12 dB)
+
+CARD=0
+
+case "$1" in
+  start)
+    if ! aplay -l | grep -qi "ES8388"; then
+      echo "S50audio-mixer: ES8388 card not detected" > /tmp/audio-mixer.log
+      exit 0
+    fi
+
+    # Snapshot exact kernel control names for first-boot debugging
+    amixer -c "${CARD}" scontrols > /tmp/es8388-controls.log 2>&1 || true
+
+    # Mainline es8328/es8388 playback routing (ignore harmless name diffs across kernels)
+    amixer -c "${CARD}" sset "Left Mixer Left Playback Switch" on    >/dev/null 2>&1 || true
+    amixer -c "${CARD}" sset "Right Mixer Right Playback Switch" on  >/dev/null 2>&1 || true
+    amixer -c "${CARD}" sset "PCM Volume" 192                        >/dev/null 2>&1 || true
+    amixer -c "${CARD}" sset "Output 1 Playback Volume" 24           >/dev/null 2>&1 || true
+    ;;
+  stop)
+    amixer -c "${CARD}" sset "Output 1 Playback Volume" 0            >/dev/null 2>&1 || true
+    ;;
+  *)
+    echo "Usage: $0 {start|stop}"
+    exit 1
+    ;;
+esac

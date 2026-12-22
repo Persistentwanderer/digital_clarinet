@@ -1,0 +1,63 @@
+#pragma experiment("BRIDGE_CONNECT")
+#pragma experiment("FOR_LOOP")
+
+import Resistor, Capacitor, ElectricPower, Electrical
+
+# Lightweight 2-layer carrier template for 3- or 4-hole QRE1113GR optical strips.
+# Matches mainboard J5 (7P: 3V3_ANA, C0-C3, IR_SINK, GND) and J6 (6P: 3V3_ANA, C4-C6, IR_SINK, GND).
+#
+# Use `ato create part -s <LCSC>` to pull local footprints:
+#   - QRE1113GR optical sensor (bare SMD)
+#   - C160405 (JST SM06B-SRSS-TB 6P) / C160406 (JST SM07B-SRSS-TB 7P)
+
+module OpticalSensorCell:
+    power_ana = new ElectricPower
+    ir_sink = new Electrical
+    out = new Electrical
+
+    # Populated per-hole: choose 100 ohm (max IR) or 150 ohm (shallow 2.0 mm well)
+    r_led = new Resistor
+    r_led.resistance = 150ohm +/- 1%
+    r_led.package = "0603"
+
+    # Phototransistor pull-up (tune 4.7k / 10k / 22k on Jig 2)
+    r_pull = new Resistor
+    r_pull.resistance = 10kohm +/- 1%
+    r_pull.package = "0603"
+
+    # Placeholder electrical pads for QRE1113GR (pin 1=Anode, 2=Cathode, 3=Collector, 4=Emitter)
+    led_a = new Electrical
+    led_k = new Electrical
+    pt_c = new Electrical
+    pt_e = new Electrical
+
+    power_ana.hv ~> r_led ~> led_a
+    led_k ~ ir_sink
+    power_ana.hv ~> r_pull ~> pt_c
+    pt_c ~ out
+    pt_e ~ power_ana.lv
+
+
+module OpticalStrip4Ch:
+    """4-hole upper optical strip (Thumb, L1, L2, L3) for 7-pin JST-SH (J5 / C160406)."""
+    power_ana = new ElectricPower
+    ir_sink = new Electrical
+    sig = new Electrical[4]
+
+    c_bulk = new Capacitor
+    c_bulk.capacitance = 10uF +/- 20%
+    c_bulk.max_voltage = 10V to 25V
+    c_bulk.package = "0603"
+    power_ana.hv ~> c_bulk ~> power_ana.lv
+
+    c_dec = new Capacitor
+    c_dec.capacitance = 100nF +/- 10%
+    c_dec.max_voltage = 16V to 50V
+    c_dec.package = "0603"
+    power_ana.hv ~> c_dec ~> power_ana.lv
+
+    cells = new OpticalSensorCell[4]
+    for i in [0, 1, 2, 3]:
+        cells[i].power_ana ~ power_ana
+        cells[i].ir_sink ~ ir_sink
+        cells[i].out ~ sig[i]

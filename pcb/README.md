@@ -28,10 +28,12 @@ Partitioning noise generators away from analog sensing and audio prevents digita
 | X-Zone (mm) | Functional Block | Key Parts | Critical Layout Rule |
 | --- | --- | --- | --- |
 | **0–24 mm** | **RF & Wireless Edge** | `U2` (`ESP32-S3-MINI-1-N8`) | Place PCB antenna overhanging or over a **copper-free keepout** on all 4 layers at X = 0–8 mm |
-| **24–62 mm** | **26-Ch Analog Front-End** | `U3`, `U4` (`CD74HC4067`), `Q1` (`AO3400A`), `J4`–`J7` (`JST-SH`) | Power muxes and sensors strictly from `+3V3_ANA`; keep 30AWG sensor harness headers along the outer edges |
-| **62–92 mm** | **Power Management & USB-C** | `J1` (USB-C), `U7` (`TP4056`), `U8`–`U10` (`SY8089AAAC`), `U11` (`SGM2036-3.3`) | Tight buck switching loops (`L1`–`L3` within 3 mm of `U8`–`U10`); place `J8` (LiPo JST-PH) here |
-| **92–134 mm** | **DSP Core & Storage** | `U1` (`Allwinner T113-S3`), `Y1` (24 MHz), `J2` (`TF-01A` microSD) | Keep `Y1` + `C18`/`C19` within 5 mm of `U1` X24IN/X24OUT; route `SMHC0` SD lines matched within 5 mm |
-| **134–160 mm** | **Isolated Analog Audio Out** | `U6` (`ES8388`), `J3` (`PJ-320A` 3.5 mm TRS) | Isolate from buck inductors by at least 35 mm; feed `ES8388` `AVDD`/`HPVDD` from `+3V3_ANA` through a ferrite bead |
+| **24–62 mm** | **26-Ch Analog Front-End** | `U3`, `U4` (`CD74HC4067`), `Q1` (`AO3400A`), `J4`–`J10` (`JST-SH`) | Power muxes and sensors strictly from `+3V3_ANA`; keep 30AWG sensor harness headers along the outer edges |
+| **62–92 mm** | **Power Management** | `U7` (`TP4056`), `U8`–`U10` (`SY8089AAAC`), `U11` (`SGM2036-3.3`) | Tight buck switching loops (`L1`–`L3` within 3 mm of `U8`–`U10`); place LiPo JST-PH header here |
+| **92–134 mm** | **DSP Core & Storage** | `U1` (`Allwinner T113-S3`), `Y1` (24 MHz), `J2` (`TF-01A` microSD), `J11` (UART4 Debug) | Keep `Y1` + `C18`/`C19` within 5 mm of `U1` X24IN/X24OUT; route `SMHC0` SD lines matched within 5 mm |
+| **134–160 mm** | **Isolated Audio & Bell I/O** | `U6` (`ES8388`), `J3` (`PJ-320A` 3.5 mm TRS), `J1` (USB-C) | Isolate from buck inductors by at least 35 mm; feed `ES8388` `AVDD`/`HPVDD` from `+3V3_ANA` through a ferrite bead; exit `J1` & `J3` at bell end |
+
+> **Ergonomic Control & I/O Update (Rev 1.1):** Relocate **USB-C (`J1`)**, the **4-LED battery gauge**, and **function buttons** to the **lower rear face** below the right thumb rest (clear of all playing fingers), and exit the **3.5 mm TRS headphone jack (`J3`)** straight out the **bottom/bell edge**. Expose `USB0_DP`/`USB0_DM` (`T113-S3`) on bottom test pads for emergency FEL flashing, and pull `t113_pwr_en` LOW to disable the `+1V5_DDR`/`+0V9_CORE` bucks during BLE-MIDI-only operation.
 
 ---
 
@@ -42,8 +44,8 @@ Partitioning noise generators away from analog sensing and audio prevents digita
 * **Input & LiPo Load-Sharing:** `VBUS_5V` (from `J1` USB-C, with `R1`/`R2` = 5.1 kΩ on `CC1`/`CC2`) feeds `U7` (`TP4056`, `R3` = 1.2 kΩ for 1 A charge) and Schottky diode `D1` (`SS34`) to `VSYS`. `Q2` (`AO3401A` P-MOSFET) disconnects `VBAT` when USB is plugged in so the clarinet plays safely while charging.
 * **Three Digital Bucks (`SY8089AAAC`, $V_{FB} = 0.6\text{ V}$):**
   * `U8` (`+3V3_DIG`, 2 A): `R_top = 45.3k`, `R_bot = 10k` -> **3.32 V** -> powers `ESP32-S3`, `T113-S3` `VCC-IO`/`VCC-USB`, `TF-01A`, and `ES8388` `DVDD`.
-  * `U9` (`+1V5_DDR`, 2 A): `R_top = 15k`, `R_bot = 10k` -> **1.50 V** -> powers `T113-S3` `VCC-DRAM` (internal 128 MB DDR3). Tie `EN` to `+3V3_DIG` via RC delay (`10k` + `100nF`).
-  * `U10` (`+0V9_CORE`, 2 A): `R_top = 5.1k`, `R_bot = 10k` -> **0.906 V** -> powers `T113-S3` `VDD-SYS`/`VDD-CPU`. Tie `EN` to `+1V5_DDR` via RC delay so rails ramp cleanly (`3.3V -> 1.5V -> 0.9V`).
+  * `U9` (`+1V5_DDR`, 2 A): `R_top = 15k`, `R_bot = 10k` -> **1.50 V** -> powers `T113-S3` `VCC-DRAM` (internal 128 MB DDR3). Tie `EN` to `+3V3_DIG` via RC delay (`10k` + `1uF` for ~10 ms stagger).
+  * `U10` (`+0V9_CORE`, 2 A): `R_top = 5.1k`, `R_bot = 10k` -> **0.906 V** -> powers `T113-S3` `VDD-SYS`/`VDD-CPU`. Tie `EN` to `+1V5_DDR` via RC delay (`10k` + `1uF` for ~10 ms stagger) so rails ramp cleanly (`3.3V -> 1.5V -> 0.9V`, clearing the 2 ms minimum).
 * **Clean Analog Rail (`U11`, `SGM2036-3.3`):** Fed from `VSYS` -> outputs quiet **+3V3_ANA** exclusively for `XGZP6847A` breath sensor, `SS49E`/`QRE1113` sensors, `U3`/`U4` muxes, and `U6` (`ES8388`) analog supply.
 
 ### Inter-Chip & Peripheral Pin Map
@@ -53,10 +55,25 @@ Partitioning noise generators away from analog sensing and audio prevents digita
 | **USB MIDI / Config** | `J1` USB-C `D+/D-` | `U2` ESP32-S3 `GPIO20 (D+)`, `GPIO19 (D-)` | Native TinyUSB MIDI + WebSerial configurator |
 | **Sensor Mux Bus** | `U2` `GPIO1..9` | Direct Breath/Bite, `U3`/`U4` `SIG` & `S0–S3`, `Q1` Gate | Identical to [`include/config.h`](../include/config.h) |
 | **2 Mbps COBS Bridge** | `U2` `GPIO17 (TX1)` / `GPIO18 (RX1)` | `U1` T113-S3 `UART3_RX (PB7)` / `UART3_TX (PB6)` | Streams all 26 normalized floats at 500–1000 Hz |
-| **Linux Debug Console** | `U1` T113-S3 `UART4` (`PB2` TX4 / `PB3` RX4) | 3-pin debug pad (`TP_TX`, `TP_RX`, `GND`) | 115200 baud U-Boot / kernel console (avoids `SMHC0` on `PF2`/`PF4`) |
+| **Linux Debug Console** | `U1` T113-S3 `UART4` (`PB2` TX4 / `PB3` RX4) | `J11` (`C160404` 4-pin JST-SH) | 115200 baud U-Boot / kernel console (avoids `SMHC0` on `PF2`/`PF4`) |
 | **Digital Audio (I2S1)** | `U1` T113-S3 `I2S1` (`PG11–PG15` MCLK/LRCK/BCLK/DIN0/DOUT0) | `U6` ES8388 `MCLK`, `LRCK`, `SCLK`, `ASDOUT`, `DSDIN` | 48 kHz / 24-bit stereo audio (`33 Ω` series resistors near `U1`) |
 | **Codec Control (I2C)** | `U1` T113-S3 `TWI2` (`PE12/PE13`) | `U6` ES8388 `SCLK`/`SDATA` (with `4.7k` pull-ups) | Mainline Linux `es8388` driver volume & routing |
 | **Boot & Soundbanks** | `U1` T113-S3 `SMHC0` (`PF0–PF5`) | `J2` `TF-01A` microSD (`D0–D3`, `CLK`, `CMD`) | Boots stripped Buildroot Linux + holds clarinet soundbanks |
+
+### Sensor & Debug Connector Map (`J4`–`J11`)
+
+Every carrier plate carries its own `+3V3_ANA` and `GND` via verified JST-SH right-angle headers (`C160404` 4-pin, `C160405` 6-pin, `C160406` 7-pin):
+
+| Header | Carrier Plate | Verified LCSC | Exact Pinout |
+| --- | --- | --- | --- |
+| **`J4`** | Mouthpiece (Breath + Bite) | `C160404` (4-pin) | `3V3_ANA`, `IO1 (Breath)`, `IO2 (Bite)`, `GND` |
+| **`J5`** | Upper Optical Holes (Thumb, L1–L3) | `C160406` (7-pin) | `3V3_ANA`, `C0`–`C3`, `IR_SINK`, `GND` |
+| **`J6`** | Lower Optical Holes (R1–R3) | `C160405` (6-pin) | `3V3_ANA`, `C4`–`C6`, `IR_SINK`, `GND` |
+| **`J7`** | RH Side Trills (Trill 1–4) | `C160405` (6-pin) | `3V3_ANA`, `C7`–`C10`, `GND` |
+| **`J8`** | Register, Throat A/G♯, Slivers L/R | `C160406` (7-pin) | `3V3_ANA`, `C11`–`C15`, `GND` |
+| **`J9`** | LH Pinky Cluster (4 keys) | `C160405` (6-pin) | `3V3_ANA`, `B0`–`B3`, `GND` |
+| **`J10`** | RH Pinky Cluster (4 keys) | `C160405` (6-pin) | `3V3_ANA`, `B4`–`B7`, `GND` |
+| **`J11`** | T113-S3 Linux Debug Console (`UART4`) | `C160404` (4-pin) | `3V3_DIG`, `PB2 (TX4)`, `PB3 (RX4)`, `GND` |
 
 ---
 
