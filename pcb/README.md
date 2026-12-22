@@ -44,7 +44,7 @@ Partitioning noise generators away from analog sensing and audio prevents digita
 * **Input & LiPo Load-Sharing:** `VBUS_5V` (from `J1` USB-C, with `R1`/`R2` = 5.1 kΩ on `CC1`/`CC2`) feeds `U7` (`TP4056`, `R3` = 1.2 kΩ for 1 A charge) and Schottky diode `D1` (`SS34`) to `VSYS`. `Q2` (`AO3401A` P-MOSFET) disconnects `VBAT` when USB is plugged in so the clarinet plays safely while charging.
 * **Three Digital Bucks (`SY8089AAAC`, $V_{FB} = 0.6\text{ V}$):**
   * `U8` (`+3V3_DIG`, 2 A): `R_top = 45.3k`, `R_bot = 10k` -> **3.32 V** -> powers `ESP32-S3`, `T113-S3` `VCC-IO`/`VCC-USB`, `TF-01A`, and `ES8388` `DVDD`.
-  * `U9` (`+1V5_DDR`, 2 A): `R_top = 15k`, `R_bot = 10k` -> **1.50 V** -> powers `T113-S3` `VCC-DRAM` (internal 128 MB DDR3). Tie `EN` to `+3V3_DIG` via RC delay (`10k` + `1uF` for ~10 ms stagger).
+  * `U9` (`+1V5_DDR`, 2 A): `R_top = 15k`, `R_bot = 10k` -> **1.50 V** -> powers `T113-S3` `VCC-DRAM` (internal 128 MB DDR3). Tie `EN` to switched `VSYS_DSP` via RC delay (`10k` + `1uF` for ~10 ms stagger).
   * `U10` (`+0V9_CORE`, 2 A): `R_top = 5.1k`, `R_bot = 10k` -> **0.906 V** -> powers `T113-S3` `VDD-SYS`/`VDD-CPU`. Tie `EN` to `+1V5_DDR` via RC delay (`10k` + `1uF` for ~10 ms stagger) so rails ramp cleanly (`3.3V -> 1.5V -> 0.9V`, clearing the 2 ms minimum).
 * **Clean Analog Rail (`U11`, `SGM2036-3.3`):** Fed from `VSYS` -> outputs quiet **+3V3_ANA** exclusively for `XGZP6847A` breath sensor, `SS49E`/`QRE1113` sensors, `U3`/`U4` muxes, and `U6` (`ES8388`) analog supply.
 
@@ -135,3 +135,11 @@ cd pcb/e-clarinet-pcb
 ./fetch_parts.sh
 ato build
 ```
+
+## Pre-layout checks
+
+Run `.venv/pcb/bin/python pcb/check.py` from the repository root to parse the board sources and check the connector and BOM mappings. After authenticating with atopile, run `./fetch_parts.sh` and `ato build` inside `pcb/e-clarinet-pcb`. Resolve any generated package name differences before layout.
+
+The rear mode switch connects the MODE and GND pads. Closing it pulls the T113 gate control low and removes VSYS from the DDR and core buck inputs. The ESP32, analog supply and shared 3.3 V rail remain powered. Check rail sequencing, leakage through the I/O pins and back-powering before hardware use. This requires a hardware review before fabrication.
+
+The USB0 fixture uses separate DP, DM, VBUS and GND pads. The VBUS pad shares the USB-C supply net. The footprint library, remaining BOM selections, switch placement and CPL coordinates still require layout verification.

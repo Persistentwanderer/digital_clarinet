@@ -1,3 +1,4 @@
+import TestPoint
 from "power.ato" import PowerSubsystem
 from "sensor_frontend.ato" import SensorFrontend
 from "t113_core.ato" import T113Core
@@ -37,3 +38,13 @@ module EClarinetSpineBoard:
     dsp.i2s_din  ~ audio.i2s_din
     dsp.i2s_dout ~ audio.i2s_dout
     dsp.i2c_aud  ~ audio.i2c
+
+    # USB0 FEL fixture pads, separate from the ESP32 USB data pair.
+    tp_fel_dp = new TestPoint
+    tp_fel_dm = new TestPoint
+    tp_fel_5v = new TestPoint
+    tp_fel_gnd = new TestPoint
+    tp_fel_dp.contact ~ dsp.usb0_dp
+    tp_fel_dm.contact ~ dsp.usb0_dm
+    tp_fel_5v.contact ~ power.vbus.hv
+    tp_fel_gnd.contact ~ power.vbus.lv

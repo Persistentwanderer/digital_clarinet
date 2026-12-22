@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+cd "$(dirname "$0")"
+
 
 # Verified LCSC Part Numbers for Option B (T113-S3 + ESP32-S3 + ES8388)
 PARTS=(

@@ -1,6 +1,6 @@
 #pragma experiment("BRIDGE_CONNECT")
 
-import Resistor, Capacitor, ElectricPower, Electrical
+import Resistor, Capacitor, ElectricPower, Electrical, TestPoint
 
 from "parts/Korean_Hroparts_Elec_TYPE_C_31_M_12/Korean_Hroparts_Elec_TYPE_C_31_M_12.ato" import Korean_Hroparts_Elec_TYPE_C_31_M_12_package
 from "parts/TPOWER_TP4056/TPOWER_TP4056.ato" import TPOWER_TP4056_package
@@ -10,6 +10,9 @@ from "parts/Alpha_Omega_Semicon_AO3401A/Alpha_Omega_Semicon_AO3401A.ato" import 
 from "parts/MDD_Microdiode_Electronics_SS34/MDD_Microdiode_Electronics_SS34.ato" import MDD_Microdiode_Electronics_SS34_package
 from "parts/Sunlord_MWSA0402S_2R2MT/Sunlord_MWSA0402S_2R2MT.ato" import Sunlord_MWSA0402S_2R2MT_package
 from "parts/JST_S2B_PH_SM4_TB_LF_SN/JST_S2B_PH_SM4_TB_LF_SN.ato" import JST_S2B_PH_SM4_TB_LF_SN_package
+
+
+from "parts/Alpha_Omega_Semicon_AO3400A/Alpha_Omega_Semicon_AO3400A.ato" import Alpha_Omega_Semicon_AO3400A_package
 
 
 module SY8089Buck:
@@ -47,7 +50,7 @@ module SY8089Buck:
     r_bot.package = "0603"
 
     # Compiler automatically selects exact E96 top resistor from JLCPCB
-    assert r_top.resistance within ((v_out / v_fb) - 1) * r_bot.resistance +/- 2%
+    assert r_top.resistance within ((v_out / v_fb) - 1) * r_bot.resistance * (1 +/- 2%)
 
     # Ground & power rails
     power_in.lv ~ power_out.lv
@@ -143,22 +146,43 @@ module PowerSubsystem:
     r_en33 = new Resistor; r_en33.resistance = 100kohm +/- 1%; r_en33.package = "0603"
     vsys.hv ~> r_en33 ~> buck_3v3.enable
 
+    # Switch only the two T113 buck inputs. The ESP32 rail stays on VSYS.
+    vsys_dsp = new ElectricPower
+    vsys_dsp.lv ~ vsys.lv
+    q_dsp = new Alpha_Omega_Semicon_AO3401A_package
+    q_gate = new Alpha_Omega_Semicon_AO3400A_package
+    r_gate = new Resistor
+    r_gate.resistance = 100kohm +/- 1%
+    r_gate.package = "0603"
+    q_dsp.S ~ vsys.hv
+    q_dsp.D ~ vsys_dsp.hv
+    vsys.hv ~> r_gate ~> q_dsp.G
+    q_dsp.G ~ q_gate.D
+    q_gate.S ~ vsys.lv
+    q_gate.G ~ t113_pwr_en
+
+    # Latching mode switch on the rear panel. Short the pads for BLE only.
+    tp_mode = new TestPoint
+    tp_mode_gnd = new TestPoint
+    tp_mode.contact ~ t113_pwr_en
+    tp_mode_gnd.contact ~ vsys.lv
+
     # --- Buck 2: +1V5_DDR (RC-delayed ~10ms after +3V3_DIG; gated by t113_pwr_en) ---
     buck_1v5 = new SY8089Buck
     buck_1v5.v_out = 1.5V
-    buck_1v5.power_in ~ vsys
+    buck_1v5.power_in ~ vsys_dsp
     buck_1v5.power_out ~ power_1v5_ddr
     r_seq15 = new Resistor; r_seq15.resistance = 10kohm +/- 1%; r_seq15.package = "0603"
     c_seq15 = new Capacitor; c_seq15.capacitance = 1uF +/- 10%; c_seq15.max_voltage = 16V to 50V; c_seq15.package = "0603"
     r_t113_pu = new Resistor; r_t113_pu.resistance = 100kohm +/- 1%; r_t113_pu.package = "0603"
     power_3v3_dig.hv ~> r_t113_pu ~> t113_pwr_en
-    t113_pwr_en ~> r_seq15 ~> buck_1v5.enable
+    vsys_dsp.hv ~> r_seq15 ~> buck_1v5.enable
     buck_1v5.enable ~> c_seq15 ~> vsys.lv
 
     # --- Buck 3: +0V9_CORE (RC-delayed ~10ms after +1V5_DDR) ---
     buck_0v9 = new SY8089Buck
     buck_0v9.v_out = 0.9V
-    buck_0v9.power_in ~ vsys
+    buck_0v9.power_in ~ vsys_dsp
     buck_0v9.power_out ~ power_0v9_core
     r_seq09 = new Resistor; r_seq09.resistance = 10kohm +/- 1%; r_seq09.package = "0603"
     c_seq09 = new Capacitor; c_seq09.capacitance = 1uF +/- 10%; c_seq09.max_voltage = 16V to 50V; c_seq09.package = "0603"
