@@ -200,8 +200,10 @@ void test_cobs_telemetry_roundtrip_and_fuzz() {
   for (size_t i = 0; i < len - 1; ++i) {
     uint8_t bad[TelemetryPacket::kMaxEncodedSize];
     std::memcpy(bad, frame, len);
-    bad[i] ^= 0x01;
-    TEST_ASSERT_FALSE(decodeTelemetryFrame(bad, len, decoded));
+    for (unsigned bit = 0; bit < 8; ++bit) {
+      bad[i] = frame[i] ^ (1u << bit);
+      TEST_ASSERT_FALSE(decodeTelemetryFrame(bad, len, decoded));
+    }
   }
 
   // Fuzz: all-zeros raw payload stress (zero channels, zero seq, zero ts, 0xFF silent note)

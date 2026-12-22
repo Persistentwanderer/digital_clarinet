@@ -13,8 +13,9 @@ namespace eclarinet {
 class OutputRouter {
  public:
   void begin() {
-    usb_midi_ | pipes_;
-    ble_midi_ | pipes_;
+    ble_midi_.setName("E-Clarinet S3");
+    Control_Surface >> pipes_ >> usb_midi_;
+    Control_Surface >> pipes_ >> ble_midi_;
     Control_Surface.begin();
     Serial1.begin(2000000, SERIAL_8N1, PIN_UART1_RX, PIN_UART1_TX);
   }
@@ -35,7 +36,7 @@ class OutputRouter {
   // Emits Mode B COBS telemetry packet over UART1 (2 Mbps) and optionally mirrors to USB Serial.
   void emitCobsTelemetry(const float norm[NUM_CHANNELS], const PitchResult& pitch,
                          uint32_t now_us = 0, bool mirror_usb = true,
-                         bool breath_active = false) {
+                         bool breath_active = false, bool send_uart = true) {
     TelemetryPacket pkt{};
     pkt.seq = seq_++;
     pkt.timestamp_us = now_us;
@@ -49,7 +50,7 @@ class OutputRouter {
 
     uint8_t frame[TelemetryPacket::kMaxEncodedSize];
     const size_t frame_len = encodeTelemetryFrame(pkt, frame);
-    Serial1.write(frame, frame_len);
+    if (send_uart) Serial1.write(frame, frame_len);
     if (mirror_usb) {
       Serial.write(frame, frame_len);
     }
@@ -57,30 +58,30 @@ class OutputRouter {
 
  private:
   void emitStandardMidi(const BreathEvent& breath, const PitchResult& pitch) {
-    constexpr Channel ch = CHANNEL_1;
+    constexpr Channel ch = Channel_1;
 
     // Trigger new note first before releasing old note for clean legato overlap
     if (breath.send_note_on) {
-      pipes_.sendNoteOn({breath.note, ch}, breath.velocity);
+      Control_Surface.sendNoteOn({breath.note, ch}, breath.velocity);
     }
     if (breath.send_note_off) {
-      pipes_.sendNoteOff({breath.prev_note, ch}, 0);
+      Control_Surface.sendNoteOff({breath.prev_note, ch}, 0);
     }
     if (breath.send_cc2) {
-      pipes_.sendControlChange({MIDI_CC::Breath_Controller, ch}, breath.cc2_value);
+      Control_Surface.sendControlChange({MIDI_CC::Breath_Controller, ch}, breath.cc2_value);
     }
     if (pitch.pitch_bend != last_bend_) {
-      pipes_.sendPitchBend(ch, pitch.pitch_bend);
+      Control_Surface.sendPitchBend(ch, pitch.pitch_bend);
       last_bend_ = pitch.pitch_bend;
     }
     if (pitch.timbre_cc74 != last_cc74_) {
-      pipes_.sendControlChange({MIDI_CC::Sound_Controller_5, ch}, pitch.timbre_cc74);
+      Control_Surface.sendControlChange({MIDI_CC::Sound_Controller_5, ch}, pitch.timbre_cc74);
       last_cc74_ = pitch.timbre_cc74;
     }
   }
 
   USBMIDI_Interface usb_midi_;
-  BluetoothMIDI_Interface ble_midi_{"E-Clarinet S3"};
+  BluetoothMIDI_Interface ble_midi_;
   MIDI_PipeFactory<2> pipes_;
   uint16_t last_bend_ = 8192;
   uint8_t  last_cc74_ = 64;

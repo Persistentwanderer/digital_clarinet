@@ -200,27 +200,33 @@ void loop() {
   float breath_val  = sensors.value(CH_BREATH);
 
   // Optional synthetic override for MIDI/DAW testing without sensors wired
-  static uint8_t last_sim_note = 60;
+  static bool was_simulating = false;
+  float simulated[NUM_CHANNELS];
+  const float* channels = sensors.normalized();
   if (dbg.sim_enabled) {
-    pitch.note_changed = (dbg.sim_note != last_sim_note);
-    pitch.midi_note    = dbg.sim_note;
-    last_sim_note      = dbg.sim_note;
-    breath_val         = dbg.sim_breath;
+    pitch.midi_note = dbg.sim_note;
+    breath_val = dbg.sim_breath;
+    std::memcpy(simulated, channels, sizeof(simulated));
+    simulated[CH_BREATH] = breath_val;
+    channels = simulated;
   }
+  // BreathEngine checks whether the target differs from the active note.
+  pitch.note_changed |= dbg.sim_enabled || was_simulating;
+  was_simulating = dbg.sim_enabled;
 
   // Stage 5: Breath hysteresis, gamma shaping & rate-limited CC2
   const BreathEvent b_ev = breath.update(
       breath_val, pitch.midi_note, pitch.note_changed, cfg, now_ms);
 
   // Stage 6: Route to USB/BLE MIDI or UART1 2 Mbps COBS stream
-  router.dispatch(b_ev, pitch, sensors.normalized(), cfg, now_us, stream_to_configurator, breath.isActive());
+  router.dispatch(b_ev, pitch, channels, cfg, now_us, stream_to_configurator, breath.isActive());
   dbg.logMidiEvents(b_ev, pitch, fingering.stableMask());
 
   // Optional 50 Hz bar-graph feed for the Chrome/Edge WebSerial configurator
   static uint8_t ui_div = 0;
   if (stream_to_configurator && cfg.output_mode == OutputMode::STANDARD_MIDI && (++ui_div >= 20)) {
     ui_div = 0;
-    router.emitCobsTelemetry(sensors.normalized(), pitch, now_us, true, breath.isActive());
+    router.emitCobsTelemetry(channels, pitch, now_us, true, breath.isActive(), false);
   }
 
   // Stage 7: Inactivity auto-sleep check

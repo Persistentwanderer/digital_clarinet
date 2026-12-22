@@ -130,6 +130,7 @@ inline size_t cobsDecode(const uint8_t* input, size_t length, uint8_t* output, s
     ++read_index;
     for (uint8_t i = 1; i < code; ++i) {
       if (write_index >= out_cap) return 0;
+      if (input[read_index] == 0) return 0;
       output[write_index++] = input[read_index++];
     }
     if (code < 0xFF && read_index < length) {
