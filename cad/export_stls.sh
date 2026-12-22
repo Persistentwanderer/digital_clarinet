@@ -16,20 +16,27 @@ fi
 DIST_DIR="dist"
 mkdir -p "$DIST_DIR"
 
+export_stl() {
+  local output="$1"
+  shift
+  "$OPENSCAD" --hardwarnings --export-format asciistl -o "$output" "$@"
+  python3 check_stls.py "$output"
+}
+
 export_jigs() {
   echo "Exporting jig print plates to cad/${DIST_DIR}/ ..."
-  "$OPENSCAD" -o "${DIST_DIR}/mouthpiece_bleed_barrel_plate.stl" \
+  export_stl "${DIST_DIR}/mouthpiece_bleed_barrel_plate.stl" \
     -D 'render_mode="print_plate"' jigs/mouthpiece_bleed_barrel.scad
 
-  "$OPENSCAD" -o "${DIST_DIR}/optical_ring_test_jig_plate.stl" \
+  export_stl "${DIST_DIR}/optical_ring_test_jig_plate.stl" \
     -D 'render_mode="print_plate"' jigs/optical_ring_test_jig.scad
 
-  "$OPENSCAD" -o "${DIST_DIR}/trill_4key_plate.stl" \
+  export_stl "${DIST_DIR}/trill_4key_plate.stl" \
     -D 'render_mode="print_plate"' jigs/trill_4key_plate.scad
 
   for depth in 2.0 2.5 3.5; do
     echo "Exporting ${DIST_DIR}/qre_sled_${depth}mm.stl ..."
-    "$OPENSCAD" -o "${DIST_DIR}/qre_sled_${depth}mm.stl" \
+    export_stl "${DIST_DIR}/qre_sled_${depth}mm.stl" \
       -D 'render_mode="qre_sled"' \
       -D "optical_well_depth=${depth}" \
       jigs/optical_ring_test_jig.scad
@@ -53,7 +60,7 @@ export_body() {
   )
   for part in "${PARTS[@]}"; do
     echo "Exporting stl/${part}.stl ..."
-    "$OPENSCAD" -o "stl/${part}.stl" -D "PART=\"${part}\"" assembly.scad
+    export_stl "stl/${part}.stl" -D "PART=\"${part}\"" assembly.scad
   done
 }
 

@@ -7,3 +7,6 @@ audition_*.wav
 .vscode/launch.json
 .vscode/ipch
 .DS_Store
+
+cad/dist/
+cad/stl/
