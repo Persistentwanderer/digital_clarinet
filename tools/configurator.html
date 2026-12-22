@@ -616,7 +616,7 @@
       ];
 
       const PITCH_NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"];
-      const EXPECTED_FRAME_LEN = 1 + 2 + (26 * 4) + 1; // 108 bytes
+      const EXPECTED_FRAME_LEN = 118; // Mode B including CRC-16
 
       // State
       let port = null;
@@ -810,23 +810,33 @@
         return new Uint8Array(out);
       }
 
-      // --- Telemetry Frame Decoder (108-byte payload) ---
+      function frameCrc(bytes) {
+        let crc = 0xFFFF;
+        for (let i = 0; i < EXPECTED_FRAME_LEN - 2; i++) {
+          crc ^= bytes[i] << 8;
+          for (let bit = 0; bit < 8; bit++) {
+            crc = ((crc << 1) ^ ((crc & 0x8000) ? 0x1021 : 0)) & 0xFFFF;
+          }
+        }
+        return crc;
+      }
+
+      // --- Telemetry Frame Decoder (118-byte payload) ---
       function tryDecodeTelemetry(frameBytes) {
         const decoded = cobsDecode(frameBytes);
         if (!decoded || decoded.length !== EXPECTED_FRAME_LEN) return false;
 
-        let crc = 0;
-        for (let i = 0; i < EXPECTED_FRAME_LEN - 1; i++) crc ^= decoded[i];
-        if (crc !== decoded[EXPECTED_FRAME_LEN - 1]) return false;
+        if (decoded[0] !== 0xB2 || decoded[1] !== 1) return false;
 
         const view = new DataView(decoded.buffer, decoded.byteOffset, decoded.byteLength);
-        const midiNote = view.getUint8(0);
-        const pitchBend = view.getUint16(1, true);
-        if (midiNote > 127 || pitchBend > 16383) return false;
+        if (frameCrc(decoded) !== view.getUint16(116, true)) return false;
+        const midiNote = view.getUint8(112);
+        const pitchBend = view.getInt16(114, true) + 8192;
+        if ((midiNote > 127 && midiNote !== 255) || pitchBend < 0 || pitchBend > 16383) return false;
 
         const norm = new Float32Array(26);
         for (let ch = 0; ch < 26; ch++) {
-          norm[ch] = view.getFloat32(3 + ch * 4, true);
+          norm[ch] = view.getFloat32(8 + ch * 4, true);
         }
 
         renderTelemetry(midiNote, pitchBend, norm);
@@ -842,8 +852,8 @@
         totalFrames++;
         windowFrames++;
 
-        el.liveNote.textContent = formatMidi(midiNote);
-        el.liveMidi.textContent = `MIDI ${midiNote}`;
+        el.liveNote.textContent = midiNote === 255 ? "—" : formatMidi(midiNote);
+        el.liveMidi.textContent = midiNote === 255 ? "Silent" : `MIDI ${midiNote}`;
 
         // Pitch bend visualization (+/- 200 cents)
         const offset = (pitchBend - 8192) / 8191;
@@ -913,9 +923,10 @@
 
               if (!tryDecodeTelemetry(frame)) {
                 // Recover if an ASCII response line was prepended before a COBS frame
-                const lastNl = frame.lastIndexOf(0x0A);
+                // The encoded payload is always 119 bytes and may contain newlines.
+                const lastNl = frame.length - EXPECTED_FRAME_LEN - 2;
                 let recovered = false;
-                if (lastNl >= 0) {
+                if (lastNl >= 0 && frame[lastNl] === 0x0A) {
                   const prefix = frame.subarray(0, lastNl + 1);
                   const suffix = frame.subarray(lastNl + 1);
                   if (isMostlyPrintable(prefix)) {
@@ -1074,7 +1085,7 @@
         streamOn = true;
         updateStreamButton();
         setControlsEnabled(true);
-        appendLog("[SYS] Offline Demo started — feeding synthetic 108-byte COBS frames.", "log-sys");
+        appendLog("[SYS] Offline Demo started — feeding synthetic 118-byte COBS frames.", "log-sys");
 
         let t = 0;
         demoTimer = setInterval(() => {
@@ -1084,8 +1095,13 @@
           const scaleNotes = [60, 62, 64, 65, 67, 69, 71, 72];
           const note = scaleNotes[Math.floor(t / 1.5) % scaleNotes.length];
           const bend = Math.round(8192 + Math.sin(t * 2.2) * 2600);
-          view.setUint8(0, note);
-          view.setUint16(1, bend, true);
+          view.setUint8(0, 0xB2);
+          view.setUint8(1, 1);
+          view.setUint16(2, totalFrames, true);
+          view.setUint32(4, totalFrames * 20000, true);
+          view.setUint8(112, note);
+          view.setUint8(113, note >= 71 ? 3 : 1);
+          view.setInt16(114, bend - 8192, true);
 
           for (let ch = 0; ch < 26; ch++) {
             let val = 0.03;
@@ -1095,12 +1111,10 @@
             else if (ch === 9) val = Math.max(0, Math.sin(t * 1.6)) * 0.65;
             else if (ch === 13) val = note >= 71 ? 0.92 : 0.04;
             else if (ch === 18) val = note === 71 ? 0.88 : 0.02;
-            view.setFloat32(3 + ch * 4, Math.max(0, Math.min(1, val)), true);
+            view.setFloat32(8 + ch * 4, Math.max(0, Math.min(1, val)), true);
           }
 
-          let crc = 0;
-          for (let i = 0; i < EXPECTED_FRAME_LEN - 1; i++) crc ^= raw[i];
-          raw[EXPECTED_FRAME_LEN - 1] = crc;
+          view.setUint16(116, frameCrc(raw), true);
 
           const encoded = cobsEncode(raw);
           const packet = new Uint8Array(encoded.length + 1);

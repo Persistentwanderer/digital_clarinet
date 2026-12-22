@@ -558,6 +558,7 @@
   </div>
   <div class="conn-controls">
     <select id="baudSelect" title="Baud rate (USB-UART bridge; native USB CDC ignores baud)">
+      <option value="1500000">1,500,000 baud</option>
       <option value="2000000" selected>2,000,000 baud</option>
       <option value="921600">921,600 baud</option>
       <option value="460800">460,800 baud</option>
@@ -706,8 +707,8 @@
           </div>
           <div class="ctrl-row">
             <label for="debRange">Settle (ms)</label>
-            <input id="debRange" type="range" min="0" max="50" step="1" value="12" />
-            <input id="debNum" type="number" min="0" max="50" step="1" value="12" />
+            <input id="debRange" type="range" min="1" max="100" step="1" value="12" />
+            <input id="debNum" type="number" min="1" max="100" step="1" value="12" />
           </div>
           <div class="btn-row">
             <button id="btnSendDebounce" class="small primary">Send SET_DEBOUNCE</button>
@@ -722,13 +723,13 @@
           </div>
           <div class="ctrl-row">
             <label for="hystLowRange">LOW off</label>
-            <input id="hystLowRange" type="range" min="0" max="1" step="0.01" value="0.08" />
-            <input id="hystLowNum" type="number" min="0" max="1" step="0.01" value="0.08" />
+            <input id="hystLowRange" type="range" min="0.05" max="0.93" step="0.01" value="0.08" />
+            <input id="hystLowNum" type="number" min="0.05" max="0.93" step="0.01" value="0.08" />
           </div>
           <div class="ctrl-row">
             <label for="hystHighRange">HIGH on</label>
-            <input id="hystHighRange" type="range" min="0" max="1" step="0.01" value="0.14" />
-            <input id="hystHighNum" type="number" min="0" max="1" step="0.01" value="0.14" />
+            <input id="hystHighRange" type="range" min="0.07" max="0.95" step="0.01" value="0.14" />
+            <input id="hystHighNum" type="number" min="0.07" max="0.95" step="0.01" value="0.14" />
           </div>
           <div class="btn-row">
             <button id="btnSendHyst" class="small primary">Send SET_HYST</button>
@@ -749,13 +750,13 @@
           </div>
           <div class="ctrl-row">
             <label for="gainRange">Gain</label>
-            <input id="gainRange" type="range" min="0.5" max="4.0" step="0.05" value="1.15" />
-            <input id="gainNum" type="number" min="0.5" max="4.0" step="0.05" value="1.15" />
+            <input id="gainRange" type="range" min="0.1" max="4.0" step="0.05" value="1.15" />
+            <input id="gainNum" type="number" min="0.1" max="4.0" step="0.05" value="1.15" />
           </div>
           <div class="ctrl-row">
             <label for="gammaRange">Gamma</label>
-            <input id="gammaRange" type="range" min="0.4" max="3.0" step="0.05" value="1.25" />
-            <input id="gammaNum" type="number" min="0.4" max="3.0" step="0.05" value="1.25" />
+            <input id="gammaRange" type="range" min="0.3" max="4.0" step="0.05" value="1.25" />
+            <input id="gammaNum" type="number" min="0.3" max="4.0" step="0.05" value="1.25" />
           </div>
           <div class="breath-preview-wrap">
             <canvas id="breathCanvas" width="232" height="152"></canvas>
@@ -1740,6 +1741,7 @@
       updateLinkBadge();
       logLine("sys", `Connected WebSerial @ ${baudRate} baud.`);
       serialReadPromise = readSerialLoop();
+      await sendCommand("STREAM:1");
     } catch (err) {
       if (serialWriter) {
         try { serialWriter.releaseLock(); } catch (_) {}
@@ -1790,6 +1792,7 @@
   async function disconnectSerial() {
     if (disconnecting) return;
     disconnecting = true;
+    if (serialWriter && serialKeepReading) await sendCommand("STREAM:0");
     serialKeepReading = false;
     try {
       if (serialReader) await serialReader.cancel();
@@ -1855,7 +1858,7 @@
     if (op === "SET_DEBOUNCE" && parts.length === 2) {
       const raw = Number(parts[1]);
       if (!Number.isFinite(raw)) return logLine("err", "< ERR bad debounce value");
-      const ms = Math.max(0, Math.min(50, Math.round(raw)));
+      const ms = Math.max(1, Math.min(100, Math.round(raw)));
       config.debounce_ms = ms;
       setPair("deb", ms);
       logLine("rx", `< OK SET_DEBOUNCE ${ms}`);
@@ -1866,8 +1869,8 @@
       if (!(ch >= 0 && ch < NUM_CHANNELS) || !Number.isFinite(rawLo) || !Number.isFinite(rawHi)) {
         return logLine("err", "< ERR bad SET_HYST args");
       }
-      const lo = Math.max(0, Math.min(1, rawLo));
-      const hi = Math.max(lo, Math.min(1, rawHi));
+      const lo = Math.max(0.05, Math.min(0.93, rawLo));
+      const hi = Math.max(lo + 0.02, Math.min(0.95, rawHi));
       config.channels[ch].hyst_low = Number(lo.toFixed(3));
       config.channels[ch].hyst_high = Number(hi.toFixed(3));
       if (ch === focusedCh) {
@@ -1884,8 +1887,8 @@
         return logLine("err", "< ERR bad SET_BREATH_CURVE args");
       }
       const dz = Math.max(0, Math.min(0.25, rawDz));
-      const gain = Math.max(0.5, Math.min(4.0, rawGain));
-      const gamma = Math.max(0.4, Math.min(3.0, rawGamma));
+      const gain = Math.max(0.1, Math.min(4.0, rawGain));
+      const gamma = Math.max(0.3, Math.min(4.0, rawGamma));
       config.breath_curve = { deadzone: dz, gain, gamma };
       setPair("dz", dz);
       setPair("gain", gain);
@@ -2371,22 +2374,22 @@
   });
 
   // Calibration pairs
-  bindPair("deb", (v) => { config.debounce_ms = Math.max(0, Math.min(50, Math.round(v))); });
+  bindPair("deb", (v) => { config.debounce_ms = Math.max(1, Math.min(100, Math.round(v))); });
   bindPair("hystLow", (v) => {
     const cc = config.channels[focusedCh];
     cc.hyst_low = Math.max(0, Math.min(1, v));
-    if (cc.hyst_low > cc.hyst_high) { cc.hyst_high = cc.hyst_low; setPair("hystHigh", cc.hyst_high); }
+    if (cc.hyst_low + 0.02 > cc.hyst_high) { cc.hyst_high = Number((cc.hyst_low + 0.02).toFixed(3)); setPair("hystHigh", cc.hyst_high); }
     syncChannelDecorations();
   });
   bindPair("hystHigh", (v) => {
     const cc = config.channels[focusedCh];
     cc.hyst_high = Math.max(0, Math.min(1, v));
-    if (cc.hyst_high < cc.hyst_low) { cc.hyst_low = cc.hyst_high; setPair("hystLow", cc.hyst_low); }
+    if (cc.hyst_high - 0.02 < cc.hyst_low) { cc.hyst_low = Number((cc.hyst_high - 0.02).toFixed(3)); setPair("hystLow", cc.hyst_low); }
     syncChannelDecorations();
   });
   bindPair("dz", (v) => { config.breath_curve.deadzone = Math.max(0, Math.min(0.25, v)); });
-  bindPair("gain", (v) => { config.breath_curve.gain = Math.max(0.5, Math.min(4.0, v)); });
-  bindPair("gamma", (v) => { config.breath_curve.gamma = Math.max(0.4, Math.min(3.0, v)); });
+  bindPair("gain", (v) => { config.breath_curve.gain = Math.max(0.1, Math.min(4.0, v)); });
+  bindPair("gamma", (v) => { config.breath_curve.gamma = Math.max(0.3, Math.min(4.0, v)); });
 
   $("btnSendDebounce").addEventListener("click", () => sendCommand(`SET_DEBOUNCE ${config.debounce_ms}`));
   $("btnSendHyst").addEventListener("click", () => {
@@ -2437,18 +2440,18 @@
       if (obj.schema !== "eclarinet-cal-v1" || !Array.isArray(obj.channels) || obj.channels.length !== NUM_CHANNELS) {
         throw new Error("Expected schema='eclarinet-cal-v1' with 26 channels.");
       }
-      config.debounce_ms = Math.max(0, Math.min(50, Math.round(finiteOr(obj.debounce_ms, 12))));
+      config.debounce_ms = Math.max(1, Math.min(100, Math.round(finiteOr(obj.debounce_ms, 12))));
       config.breath_curve = {
         deadzone: Math.max(0, Math.min(0.25, finiteOr(obj.breath_curve?.deadzone, 0.04))),
-        gain: Math.max(0.5, Math.min(4.0, finiteOr(obj.breath_curve?.gain, 1.15))),
-        gamma: Math.max(0.4, Math.min(3.0, finiteOr(obj.breath_curve?.gamma, 1.25))),
+        gain: Math.max(0.1, Math.min(4.0, finiteOr(obj.breath_curve?.gain, 1.15))),
+        gamma: Math.max(0.3, Math.min(4.0, finiteOr(obj.breath_curve?.gamma, 1.25))),
       };
       for (let i = 0; i < NUM_CHANNELS; i++) {
         const src = obj.channels[i] || {};
         const defLo = i === 0 ? 0.08 : (i === 1 ? 0.25 : 0.35);
         const defHi = i === 0 ? 0.14 : (i === 1 ? 0.35 : 0.60);
-        const lo = Math.max(0, Math.min(1, finiteOr(src.hyst_low, defLo)));
-        const hi = Math.max(lo, Math.min(1, finiteOr(src.hyst_high, Math.max(lo, defHi))));
+        const lo = Math.max(0.05, Math.min(0.93, finiteOr(src.hyst_low, defLo)));
+        const hi = Math.max(Number((lo + 0.02).toFixed(3)), Math.min(0.95, finiteOr(src.hyst_high, Math.max(lo, defHi))));
         config.channels[i] = {
           ch: i,
           name: CHANNELS[i].name,
