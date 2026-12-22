@@ -8,5 +8,9 @@ audition_*.wav
 .vscode/ipch
 .DS_Store
 
+__pycache__/
 cad/dist/
 cad/stl/
+dsp/build*/
+dsp/third_party/miniaudio.h
+generated_headers/

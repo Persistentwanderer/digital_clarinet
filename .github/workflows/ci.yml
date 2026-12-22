@@ -2,8 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   firmware-native-tests:
@@ -18,6 +20,8 @@ jobs:
         run: pip install --upgrade platformio
       - name: Run native unit tests
         run: pio test -e native
+      - name: Compile ESP32-S3 firmware
+        run: pio run -e esp32s3
 
   sim-check:
     name: Virtual Clarinet COBS Simulator
@@ -28,7 +32,14 @@ jobs:
         with:
           python-version: "3.11"
       - name: Run Mode B COBS self-test
-        run: python3 tools/sim/virtual_clarinet.py --self-test
+        run: |
+          ./tools/sim/check.sh
+          node tools/test_telemetry.mjs
+      - name: Verify the offline dashboard in Chromium
+        run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium --only-shell
+          python tools/webserial/check_mock.py
 
   dsp-asan-ubsan:
     name: C++20 DSP (ASan + UBSan)
@@ -55,6 +66,7 @@ jobs:
           test -s os/t113-s3/br2-external/external.desc
           test -L os/t113-s3/sun8i-t113s-eclarinet.dts
           test -s os/t113-s3/br2-external/board/eclarinet/dts/allwinner/sun8i-t113s-eclarinet.dts
+          sh -n os/t113-s3/br2-external/board/eclarinet/prepare-boot.sh
           sh -n os/t113-s3/br2-external/board/eclarinet/post-build.sh
           sh -n os/t113-s3/br2-external/board/eclarinet/overlay/etc/init.d/S50audio-mixer
           sh -n os/t113-s3/br2-external/board/eclarinet/overlay/etc/init.d/S90clarinet-dsp
@@ -66,13 +78,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install device-tree-compiler
         run: sudo apt-get update && sudo apt-get install -y device-tree-compiler cpp
-      - name: Preprocess and validate DTS structure
+      - name: Compile the DTB and audit pin assignments against Linux 6.12
         run: |
-          test -f os/t113-s3/sun8i-t113s-eclarinet.dts
-          # Strip SoC .dtsi #include when full Linux kernel headers are not checked out
-          sed '/#include "sun8i-t113s.dtsi"/d' os/t113-s3/sun8i-t113s-eclarinet.dts > /tmp/eclarinet_check.dts
-          dtc -I dts -O dtb -o /tmp/eclarinet_check.dtb -W no-unit_address_vs_reg /tmp/eclarinet_check.dts || true
-          test -s os/t113-s3/sun8i-t113s-eclarinet.dts
+          curl -fsSL --retry 3 https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.12.tar.xz -o linux.tar.xz
+          echo "b1a2562be56e42afb3f8489d4c2a7ac472ac23098f1ef1c1e40da601f54625eb  linux.tar.xz" | sha256sum -c -
+          tar -xf linux.tar.xz linux-6.12/arch/arm/boot/dts/allwinner \
+            linux-6.12/arch/riscv/boot/dts/allwinner linux-6.12/include/dt-bindings \
+            linux-6.12/drivers/pinctrl/sunxi/pinctrl-sun20i-d1.c
+          ./os/t113-s3/check-dts.sh linux-6.12
 
   cad-stl-export:
     name: OpenSCAD Jig STL Export
@@ -85,7 +98,9 @@ jobs:
         run: xvfb-run -a ./cad/export_stls.sh --jigs
       - name: Verify non-empty STL outputs
         run: |
-          for f in cad/dist/*.stl; do
-            echo "Checking $f"
-            test -s "$f"
+          test -s cad/dist/mouthpiece_bleed_barrel_plate.stl
+          test -s cad/dist/optical_ring_test_jig_plate.stl
+          test -s cad/dist/trill_4key_plate.stl
+          for depth in 2.0 2.5 3.5; do
+            test -s "cad/dist/qre_sled_${depth}mm.stl"
           done
