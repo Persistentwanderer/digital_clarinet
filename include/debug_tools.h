@@ -157,6 +157,7 @@ class DebugTools {
         "  CAL_CLOSED:ch         Capture closed endpoint for channel 0..25\n"
         "  SET_GAMMA:val         Set breath exponent (e.g. SET_GAMMA:1.6)\n"
         "  SET_DEBOUNCE:ms       Set Gordophone window ms (e.g. SET_DEBOUNCE:18)\n"
+        "  SET_IDLE <seconds>    0 disables auto-sleep, maximum 86400\n"
         "  SET_MODE:0 / :1       0=Standard MIDI, 1=COBS Faust telemetry\n"
         "  ZERO_BREATH           Re-zero ambient pressure (64 samples)\n"
         "  SAVE_NVS              Persist calibration to flash");

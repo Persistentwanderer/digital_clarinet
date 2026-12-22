@@ -119,6 +119,21 @@ class CommandProcessor {
       return true;
     }
 
+    // Zero disables automatic sleep. Units are seconds.
+    if (startsWith(raw_cmd, "SET_IDLE ")) {
+      const char* arg = raw_cmd + 9;
+      char* end = nullptr;
+      const long seconds = std::strtol(arg, &end, 10);
+      if (end == arg || !equalsTrimmed(end, "") || seconds < 0 || seconds > 86400) {
+        std::snprintf(out_buf, out_size, "ERR:BAD_IDLE");
+        return true;
+      }
+      cfg.idle_sleep_sec = static_cast<uint32_t>(seconds);
+      config_dirty = true;
+      std::snprintf(out_buf, out_size, "OK:IDLE=%ld", seconds);
+      return true;
+    }
+
     // 6. DUMP_CONFIG
     if (equalsTrimmed(raw_cmd, "DUMP_CONFIG")) {
       std::snprintf(

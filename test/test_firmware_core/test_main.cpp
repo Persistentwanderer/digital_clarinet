@@ -218,9 +218,29 @@ void test_cobs_telemetry_roundtrip_and_fuzz() {
   TEST_ASSERT_EQUAL_UINT8(0, decoded.flags);
 }
 
+void test_idle_configuration() {
+  auto cfg = makeDefaultConfig();
+  CommandProcessor proc;
+  bool dirty = false;
+  char reply[64];
+  InactivitySleepManager manager;
+  MockSleepHooks hooks;
+  TEST_ASSERT_TRUE(proc.process("SET_IDLE -1", cfg, nullptr, nullptr, dirty, reply, sizeof(reply)));
+  TEST_ASSERT_EQUAL_STRING("ERR:BAD_IDLE", reply);
+  TEST_ASSERT_FALSE(dirty);
+  proc.process("SET_IDLE 0", cfg, nullptr, nullptr, dirty, reply, sizeof(reply));
+  TEST_ASSERT_TRUE(dirty);
+  TEST_ASSERT_FALSE(manager.update(4000000000ULL, 0, 0, cfg, hooks));
+  proc.process("SET_IDLE 3", cfg, nullptr, nullptr, dirty, reply, sizeof(reply));
+  manager.reset(4000000000ULL);
+  TEST_ASSERT_FALSE(manager.update(4002999999ULL, 0, 0, cfg, hooks));
+  TEST_ASSERT_TRUE(manager.update(4003000000ULL, 0, 0, cfg, hooks));
+  TEST_ASSERT_EQUAL_INT(0, hooks.flush_calls);
+}
+
 void test_inactivity_auto_sleep() {
   CalibConfig cfg = makeDefaultConfig();
-  cfg.idle_sleep_sec = 900;  // 15 minutes
+  TEST_ASSERT_EQUAL_UINT32(900, cfg.idle_sleep_sec);
   InactivitySleepManager mgr;
   MockSleepHooks hooks;
 
@@ -276,6 +296,7 @@ int main() {
   RUN_TEST(test_command_protocol_parsing_and_clamping);
   RUN_TEST(test_per_channel_hysteresis_and_debounce);
   RUN_TEST(test_cobs_telemetry_roundtrip_and_fuzz);
+  RUN_TEST(test_idle_configuration);
   RUN_TEST(test_inactivity_auto_sleep);
   RUN_TEST(test_breath_curve_deadzone_and_gain);
   return UNITY_END();
