@@ -19,6 +19,17 @@ struct ControlState {
     float half_hole_shade = 0.0f;   // 0.0 (sealed/open) .. 1.0 (heavy optical half-hole shading)
     float register_key    = 0.0f;   // 0.0 (chalumeau) .. 1.0 (clarion/altissimo register vent)
     float trill_bright    = 0.0f;   // 0.0 .. 1.0 subtle venting brightness from side trills
+    bool firmware_pitch   = false;  // Already includes register, shading and bite
+
+    float sounding_midi(float bite_bend_cents) const noexcept {
+        float midi = target_midi + pitch_bend_semi;
+        if (!firmware_pitch) {
+            // Direct controls specify the fundamental of the unvented bore.
+            if (register_key >= 0.5f && target_midi < 69.0f) midi += 19.0f;
+            midi += (clampf(bite, 0.0f, 1.0f) - 0.5f) * (bite_bend_cents / 50.0f);
+        }
+        return clampf(midi, 45.0f, 96.0f);
+    }
 };
 
 /// Tuning & voice parameters (safe to configure at startup or between phrases).
@@ -44,17 +55,21 @@ public:
     void publish(const ControlState& state) noexcept {
         const int w = write_idx_;
         slots_[w] = state;
-        const int prev = ready_idx_.exchange(w, std::memory_order_acq_rel);
-        write_idx_ = prev;
+        const int prev = ready_idx_.exchange(w | kPending, std::memory_order_acq_rel);
+        write_idx_ = prev & ~kPending;
     }
 
     const ControlState& consume() noexcept {
-        const int r = ready_idx_.exchange(read_idx_, std::memory_order_acq_rel);
-        read_idx_ = r;
+        // Only the consumer clears kPending. A newer publish between the
+        // load and exchange is fine, since we always want the latest state.
+        if (ready_idx_.load(std::memory_order_acquire) & kPending) {
+            read_idx_ = ready_idx_.exchange(read_idx_, std::memory_order_acq_rel) & ~kPending;
+        }
         return slots_[read_idx_];
     }
 
 private:
+    static constexpr int kPending = 4;  // Above the two slot-index bits
     ControlState slots_[3];
     int write_idx_ = 0;
     int read_idx_  = 1;
@@ -73,6 +88,10 @@ public:
 
     /// Initialize internal filters & smoothers for the given sample rate.
     void init(const ClarinetConfig& cfg = ClarinetConfig{}) noexcept;
+
+    /// Replace the formant bank with a mono impulse response at the synth sample rate.
+    static constexpr std::size_t kMaxBodyTaps = 4096;
+    bool set_body_ir(const float* taps, std::size_t count) noexcept;
 
     /// Clear delay lines and filter states (silence immediately).
     void reset() noexcept;
@@ -108,6 +127,10 @@ private:
     FastNoise noise_{0x5A17C3E1u};
 
     // Wooden grenadilla body formant & bell radiation stage
+    std::array<float, kMaxBodyTaps> body_ir_{};
+    std::array<float, kMaxBodyTaps> history_{};
+    std::size_t tap_count_ = 0;
+    std::size_t history_pos_ = 0;
     Biquad body_hp_{};
     Biquad body_warmth_{};   // ~285 Hz chalumeau body resonance
     Biquad body_formant1_{}; // ~1480 Hz characteristic clarinet vocal/wood formant

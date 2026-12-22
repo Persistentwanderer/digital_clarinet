@@ -7,6 +7,7 @@ namespace clarinet_dsp {
 
 void ClarinetSynth::init(const ClarinetConfig& cfg) noexcept {
     cfg_ = cfg;
+    tap_count_ = 0;
     if (cfg_.sample_rate < 16000.0f) {
         cfg_.sample_rate = 48000.0f;
     }
@@ -29,7 +30,21 @@ void ClarinetSynth::init(const ClarinetConfig& cfg) noexcept {
     reset();
 }
 
+bool ClarinetSynth::set_body_ir(const float* taps, std::size_t count) noexcept {
+    if (!taps || !count || count > kMaxBodyTaps) return false;
+    float energy = 0;
+    for (std::size_t i = 0; i < count; ++i) energy += taps[i] * taps[i];
+    if (!(energy > 1e-12f && energy < 1e12f)) return false;
+    const float gain = 1.0f / std::sqrt(energy);
+    for (std::size_t i = 0; i < count; ++i) body_ir_[i] = taps[i] * gain;
+    tap_count_ = count;
+    history_.fill(0);
+    return true;
+}
+
 void ClarinetSynth::reset() noexcept {
+    history_.fill(0);
+    history_pos_ = 0;
     bore_delay_.reset();
     stereo_er_delay_.reset();
     bell_lp_state_ = 0.0f;
@@ -51,7 +66,9 @@ ControlState ClarinetSynth::control_from_mode_b(const ModeBFrame& frame) noexcep
     // Concert pitch MIDI note from ESP32-S3 Boehm LUT + signed 14-bit pitch bend (-8192..+8191 -> +/-2 st)
     const bool valid_note = (frame.midi_note != kNoNote && frame.midi_note <= 127u);
     ctrl.target_midi     = valid_note ? static_cast<float>(frame.midi_note) : 60.0f;
-    ctrl.pitch_bend_semi = (static_cast<float>(frame.pitch_bend) / 8191.0f) * 2.0f;
+    ctrl.firmware_pitch = true;
+    const float scale = frame.pitch_bend < 0 ? 8192.0f : 8191.0f;
+    ctrl.pitch_bend_semi = clampf(frame.pitch_bend / scale, -1.0f, 1.0f) * 2.0f;
 
     // Optical mid-travel shading derived directly from ch[CH_HOLE_THUMB..CH_HOLE_R3] (peak at 0.5)
     float opt_mid_shade = 0.0f;
@@ -102,9 +119,7 @@ void ClarinetSynth::process_block_mono(const ControlState& ctrl,
     const float trill_in = clampf(ctrl.trill_bright, 0.0f, 1.0f);
 
     // Target frequency including reed-bite pitch bend (+/- bite_bend_cents) and external bend
-    const float bite_semi = (bite_in - 0.5f) * (2.0f * cfg_.bite_bend_cents / 100.0f);
-    const float midi_eff  = clampf(ctrl.target_midi + ctrl.pitch_bend_semi + bite_semi, 45.0f, 96.0f);
-    const float target_hz = midi_to_hz(midi_eff);
+    const float target_hz = midi_to_hz(ctrl.sounding_midi(cfg_.bite_bend_cents));
 
     // Block-rate reed & bell filter parameters (smooth and super fast on Cortex-A7)
     for (std::size_t n = 0; n < num_frames; ++n) {
@@ -188,12 +203,20 @@ void ClarinetSynth::process_block_mono(const ControlState& ctrl,
         const float dyn_gain = (b > 1e-4f) ? (0.12f + 0.98f * std::pow(b, 0.85f)) : 0.0f;
         const float dry = dc_blocker_.process(rad * dyn_gain);
 
-        // Wooden grenadilla clarinet body formant chain
-        float body = body_hp_.process(dry);
-        body = body_warmth_.process(body);
-        body = body_formant1_.process(body);
-        body = body_formant2_.process(body);
-        body = body_tame_.process(body);
+        float body = 0;
+        if (tap_count_) {
+            history_[history_pos_] = dry;
+            for (std::size_t i = 0; i < tap_count_; ++i) {
+                body += body_ir_[i] * history_[(history_pos_ - i) % kMaxBodyTaps];
+            }
+            history_pos_ = (history_pos_ + 1) % kMaxBodyTaps;
+        } else {
+            body = body_hp_.process(dry);
+            body = body_warmth_.process(body);
+            body = body_formant1_.process(body);
+            body = body_formant2_.process(body);
+            body = body_tame_.process(body);
+        }
 
         const float mixed = (dry * (1.0f - cfg_.body_mix) + body * cfg_.body_mix) * (1.65f * cfg_.master_gain);
         out_mono[n] = soft_limit(mixed);

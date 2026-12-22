@@ -22,6 +22,7 @@ from scipy.signal import resample_poly
 TARGET_SR = 48000
 DYN_NAMES = ("pp", "mf", "ff")
 DYN_MAP = {
+    "v1": 0, "v2": 1, "v3": 2,  # Bundled VSCO clarinet velocity layers
     "ppp": 0, "pp": 0, "p": 0, "soft": 0,
     "mp": 1, "mf": 1, "med": 1, "mid": 1,
     "f": 2, "ff": 2, "fff": 2, "loud": 2,
@@ -72,6 +73,8 @@ def midi_to_hz(midi_note: int) -> float:
 
 def load_mono_48k(path: Path) -> np.ndarray:
     audio, sr = sf.read(str(path), always_2d=True, dtype="float64")
+    if not audio.size:
+        return np.empty(0)
     mono = np.mean(audio, axis=1)
     mono -= np.mean(mono)
     if sr != TARGET_SR:
@@ -181,6 +184,9 @@ def estimate_body_ir(
     # Fit linear tilt in log-frequency space (separates reed slope from wood formants)
     valid = (freqs >= 120.0) & (freqs <= 12000.0) & np.isfinite(mags_db)
     log_f = np.log2(freqs[valid])
+    if log_f.size < 2 or np.ptp(log_f) == 0:
+        # A single spectral peak cannot define a body response.
+        return np.eye(1, ir_len)[0], np.array([0., sr / 2]), np.zeros(2)
     slope, intercept = np.polyfit(log_f, mags_db[valid], 1)
     residual_db = mags_db[valid] - (slope * log_f + intercept)
 
@@ -348,6 +354,10 @@ def main() -> None:
     parser.add_argument("--deembed-body", action="store_true",
                         help="Flatten body formants out of wavetables (use if convolving wavetables with kBodyIr)")
     args = parser.parse_args()
+    if args.harmonics < 1:
+        parser.error("--harmonics must be positive")
+    if not 8 <= args.ir_len <= 4096:
+        parser.error("--ir-len must be between 8 and 4096")
 
     audio_files = sorted(
         p for p in args.input_dir.rglob("*")
@@ -371,6 +381,9 @@ def main() -> None:
             continue
 
         x = load_mono_48k(path)
+        if x.size < 3 or not np.isfinite(x).all() or np.max(np.abs(x)) < 1e-10:
+            print(f"[SKIP] Empty, silent or invalid recording: {path.name}")
+            continue
         seg = extract_sustain_slice(x)
         nom_hz = midi_to_hz(midi)
         f0 = refine_f0(seg, nom_hz)
@@ -380,7 +393,7 @@ def main() -> None:
         # Clarinet sanity check: ratio of odd (1,3,5,7) to even (2,4,6,8) harmonics
         odd_e = float(np.sum(amps[0:8:2] ** 2))
         even_e = float(np.sum(amps[1:8:2] ** 2)) + 1e-12
-        odd_even_db = 10.0 * math.log10(odd_e / even_e)
+        odd_even_db = 10.0 * math.log10((odd_e + 1e-12) / even_e)
 
         extracted[(midi, dyn)] = (amps, rms_val, f0)
         print(f"{path.name[:32]:<32} {midi:>4d} {DYN_NAMES[dyn]:>3} {f0:>8.2f} {cents_err:>+7.1f} {odd_even_db:>+7.1f}dB")
@@ -459,6 +472,7 @@ def main() -> None:
     ir_h = args.out_dir / "clarinet_body_ir.h"
     write_tables_header(tables_h, min_midi, max_midi, args.table_size, q15_tables, rms_norm)
     write_ir_header(ir_h, ir)
+    sf.write(args.out_dir / "clarinet_body_ir.wav", ir, TARGET_SR, subtype="FLOAT")
 
     flash_kb = (q15_tables.nbytes + ir.nbytes) / 1024.0
     sdram_kb = (num_notes * num_dyns * args.table_size * 4) / 1024.0

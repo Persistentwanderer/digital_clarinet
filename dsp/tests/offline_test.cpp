@@ -43,6 +43,43 @@ SignalStats analyze_buffer(const std::vector<float>& buf) {
         }                                                                  \
     } while (0)
 
+int test_body_ir() {
+    ClarinetConfig cfg{};
+    cfg.body_mix = 1.0f;
+    ClarinetSynth direct, delayed;
+    direct.init(cfg);
+    delayed.init(cfg);
+    const float impulse[] = {0, 1};
+    CHECK(!direct.set_body_ir(impulse, 1), "Accepted silent impulse");
+    CHECK(direct.set_body_ir(impulse + 1, 1), "Unit impulse rejected");
+    CHECK(delayed.set_body_ir(impulse, 2), "Delay impulse rejected");
+    ControlState ctrl{};
+    ctrl.breath = 0.7f;
+    std::vector<float> a(5000), b(5000);
+    direct.process_block_mono(ctrl, a.data(), a.size());
+    delayed.process_block_mono(ctrl, b.data(), b.size());
+    CHECK(analyze_buffer(a).peak > 0.01f, "IR output is silent");
+    for (std::size_t i = 1; i < a.size(); ++i)
+        CHECK(a[i - 1] == b[i], "IR delay mismatch");
+    return 0;
+}
+
+int test_control_bridge() {
+    AtomicControlBridge bridge;
+    ControlState ctrl{};
+    ctrl.breath = 0.75f;
+    bridge.publish(ctrl);
+    CHECK(bridge.consume().breath == 0.75f, "First control update lost");
+    CHECK(bridge.consume().breath == 0.75f, "Control reverted between updates");
+    ctrl.breath = 0.5f;
+    bridge.publish(ctrl);
+    ctrl.breath = 0.0f;
+    bridge.publish(ctrl);
+    CHECK(bridge.consume().breath == 0.0f, "Release lost during burst");
+    CHECK(bridge.consume().breath == 0.0f, "Stale breath after release");
+    return 0;
+}
+
 int test_cobs_and_crc() {
     CHECK(kRawFrameBytes == 118u, "Canonical Mode B raw size must be 118 bytes");
     CHECK(kMaxCobsBytes == 120u, "Canonical Mode B max COBS size must be 120 bytes");
@@ -86,6 +123,22 @@ int test_cobs_and_crc() {
     CHECK(out.pitch_bend == tx.pitch_bend, "Pitch bend round-trip");
     CHECK(std::fabs(out.ch[CH_BREATH] - tx.ch[CH_BREATH]) < 1e-6f, "Float channel round-trip");
 
+    ControlState direct{};
+    direct.target_midi = 50;
+    direct.register_key = 1;
+    CHECK(direct.sounding_midi(50) == 69, "Register must overblow a twelfth");
+    ModeBFrame resolved{};
+    resolved.midi_note = 69;
+    resolved.ch[CH_BITE] = 1;
+    resolved.flags = 3;
+    resolved.pitch_bend = 4096;
+    auto control = ClarinetSynth::control_from_mode_b(resolved);
+    CHECK(std::fabs(control.sounding_midi(50) - 70) < 0.001f, "Firmware bend counted twice");
+    std::array<std::uint8_t, kRawFrameBytes> invalid{};
+    resolved.ch[CH_BREATH] = NAN;
+    serialize_frame(resolved, invalid);
+    CHECK(!deserialize_frame(invalid.data(), invalid.size(), resolved), "Nonfinite control accepted");
+
     // Single-bit corruption MUST be rejected by CRC-16
     wire[12] ^= 0x01u;
     if (wire[12] == 0x00u) wire[12] = 0x02u;
@@ -122,7 +175,7 @@ int render_and_check_phrase(const std::string& name,
 
     const SignalStats st = analyze_buffer(stereo);
     CHECK(st.all_finite, ("Non-finite sample (NaN/Inf) in " + name).c_str());
-    CHECK(st.peak <= 0.945f, ("Peak exceeded -0.5 dBFS ceiling in " + name).c_str());
+    CHECK(st.peak <= std::pow(10.0f, -0.5f / 20.0f), ("Peak exceeded -0.5 dBFS ceiling in " + name).c_str());
     CHECK(st.rms > 0.02f, ("Unexpectedly silent render in " + name).c_str());
 
     const std::string wav_path = out_dir + "/" + name + ".wav";
@@ -178,6 +231,8 @@ int benchmark_cpu(std::size_t block_size) {
 int main(int argc, char** argv) {
     const std::string out_dir = (argc > 1) ? argv[1] : ".";
 
+    if (test_body_ir() != 0) return 1;
+    if (test_control_bridge() != 0) return 1;
     if (test_cobs_and_crc() != 0) return 1;
 
     constexpr std::size_t kBlock = 64; // 1.333 ms/block at 48 kHz
@@ -185,8 +240,7 @@ int main(int argc, char** argv) {
     // 1. Chromatic scale across chalumeau -> clarion -> altissimo (D3 .. C6)
     {
         std::vector<ControlState> tl;
-        const int notes[] = {50, 52, 54, 57, 60, 64, 69, 74, 79, 84};
-        for (int midi : notes) {
+        for (int midi = 50; midi <= 84; ++midi) {
             for (int b = 0; b < 150; ++b) { // 200 ms/note
                 ControlState c{};
                 c.target_midi  = static_cast<float>(midi);

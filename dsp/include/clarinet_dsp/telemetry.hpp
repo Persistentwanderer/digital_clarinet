@@ -149,6 +149,9 @@ inline bool deserialize_frame(const std::uint8_t* in, std::size_t len, ModeBFram
     out.seq          = detail::read_u16_le(&in[off]); off += 2;
     out.timestamp_us = detail::read_u32_le(&in[off]); off += 4;
     for (std::size_t i = 0; i < kNumChannels; ++i) {
+        // Validate IEEE-754 bits before any fast-math operations on ARM.
+        const auto bits = detail::read_u32_le(&in[off]);
+        if (bits > 0x3f800000u && bits != 0x80000000u) return false;
         out.ch[i] = detail::read_f32_le(&in[off]);
         off += 4;
     }
