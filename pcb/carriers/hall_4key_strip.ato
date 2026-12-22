@@ -3,22 +3,27 @@
 
 import Capacitor, ElectricPower, Electrical
 
+from "../e-clarinet-pcb/parts/JST_SM04B_SRSS_TB_LF_SN/JST_SM04B_SRSS_TB_LF_SN.ato" import JST_SM04B_SRSS_TB_LF_SN_package
+from "../e-clarinet-pcb/parts/JST_SM06B_SRSS_TB_LF_SN/JST_SM06B_SRSS_TB_LF_SN.ato" import JST_SM06B_SRSS_TB_LF_SN_package
+
 # Lightweight 2-layer carrier template for 4-key SS49E linear Hall strips.
 # Matches mainboard J7 (Trills), J9 (LH Pinkies), and J10 (RH Pinkies):
 #   6-pin JST-SH (C160405): [1]=3V3_ANA, [2]=KEY0, [3]=KEY1, [4]=KEY2, [5]=KEY3, [6]=GND
+
+component SS49E:
+    signal vcc ~ pin 1
+    signal gnd ~ pin 2
+    signal out ~ pin 3
+
 
 module HallSensorCell:
     power_ana = new ElectricPower
     out = new Electrical
 
-    # Flat TO-92 SS49E pads (1=VCC, 2=GND, 3=OUT)
-    vcc = new Electrical
-    gnd = new Electrical
-    sig = new Electrical
-
-    vcc ~ power_ana.hv
-    gnd ~ power_ana.lv
-    sig ~ out
+    sensor = new SS49E
+    sensor.vcc ~ power_ana.hv
+    sensor.gnd ~ power_ana.lv
+    sensor.out ~ out
 
 
 module Hall4KeyStrip:
@@ -26,14 +31,40 @@ module Hall4KeyStrip:
     power_ana = new ElectricPower
     sig = new Electrical[4]
 
+    connector = new JST_SM06B_SRSS_TB_LF_SN_package
+    connector.p1 ~ power_ana.hv
+    connector.p2 ~ sig[0]
+    connector.p3 ~ sig[1]
+    connector.p4 ~ sig[2]
+    connector.p5 ~ sig[3]
+    connector.p6 ~ power_ana.lv
+
     c_dec = new Capacitor[4]
     cells = new HallSensorCell[4]
 
-    for i in [0, 1, 2, 3]:
-        c_dec[i].capacitance = 100nF +/- 10%
-        c_dec[i].max_voltage = 16V to 50V
-        c_dec[i].package = "0603"
-        power_ana.hv ~> c_dec[i] ~> power_ana.lv
+    for cap in c_dec:
+        cap.capacitance = 100nF +/- 10%
+        cap.max_voltage = 16V to 50V
+        cap.package = "0603"
+        power_ana.hv ~> cap ~> power_ana.lv
 
-        cells[i].power_ana ~ power_ana
-        cells[i].out ~ sig[i]
+    for cell in cells:
+        cell.power_ana ~ power_ana
+
+    cells[0].out ~ sig[0]
+    cells[1].out ~ sig[1]
+    cells[2].out ~ sig[2]
+    cells[3].out ~ sig[3]
+
+
+module MouthpieceCarrier:
+    # J4 carries the external pressure transducer and reed-bite sensor.
+    bite = new HallSensorCell
+    breath = new Electrical
+    power_ana = new ElectricPower
+    power_ana ~ bite.power_ana
+    connector = new JST_SM04B_SRSS_TB_LF_SN_package
+    connector.p1 ~ power_ana.hv
+    connector.p2 ~ breath
+    connector.p3 ~ bite.out
+    connector.p4 ~ power_ana.lv

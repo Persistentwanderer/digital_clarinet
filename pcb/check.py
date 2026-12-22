@@ -30,3 +30,20 @@ for file, links in {
     for link in links:
         assert link in source, link
 print("Board source and BOM contract passed")
+
+for file, strips in {
+    "optical_strip": {"OpticalStrip4Ch": 7, "OpticalStrip3Ch": 6},
+    "hall_4key_strip": {"Hall4KeyStrip": 6, "MouthpieceCarrier": 4},
+}.items():
+    path = root / "carriers" / (file + ".ato")
+    parse_file(path)
+    for module, count in strips.items():
+        body = path.read_text().split(f"module {module}:")[1].split("\nmodule ")[0]
+        assert f"connector = new JST_SM0{count}B_SRSS_TB_LF_SN_package" in body
+        assert "connector.p1 ~ power_ana.hv" in body
+        assert f"connector.p{count} ~ power_ana.lv" in body
+        if module.startswith("Optical"):
+            assert f"connector.p{count - 1} ~ ir_sink" in body
+        for pin in range(1, count + 1):
+            assert body.count(f"connector.p{pin} ~ ") == 1
+        print(f"{module} parsed, {count} connector pins mapped")

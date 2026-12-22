@@ -3,12 +3,22 @@
 
 import Resistor, Capacitor, ElectricPower, Electrical
 
+from "../e-clarinet-pcb/parts/JST_SM06B_SRSS_TB_LF_SN/JST_SM06B_SRSS_TB_LF_SN.ato" import JST_SM06B_SRSS_TB_LF_SN_package
+from "../e-clarinet-pcb/parts/JST_SM07B_SRSS_TB_LF_SN/JST_SM07B_SRSS_TB_LF_SN.ato" import JST_SM07B_SRSS_TB_LF_SN_package
+
 # Lightweight 2-layer carrier template for 3- or 4-hole QRE1113GR optical strips.
 # Matches mainboard J5 (7P: 3V3_ANA, C0-C3, IR_SINK, GND) and J6 (6P: 3V3_ANA, C4-C6, IR_SINK, GND).
 #
 # Use `ato create part -s <LCSC>` to pull local footprints:
 #   - QRE1113GR optical sensor (bare SMD)
 #   - C160405 (JST SM06B-SRSS-TB 6P) / C160406 (JST SM07B-SRSS-TB 7P)
+
+component QRE1113GR:
+    signal anode ~ pin 1
+    signal cathode ~ pin 2
+    signal collector ~ pin 3
+    signal emitter ~ pin 4
+
 
 module OpticalSensorCell:
     power_ana = new ElectricPower
@@ -25,25 +35,16 @@ module OpticalSensorCell:
     r_pull.resistance = 10kohm +/- 1%
     r_pull.package = "0603"
 
-    # Placeholder electrical pads for QRE1113GR (pin 1=Anode, 2=Cathode, 3=Collector, 4=Emitter)
-    led_a = new Electrical
-    led_k = new Electrical
-    pt_c = new Electrical
-    pt_e = new Electrical
-
-    power_ana.hv ~> r_led ~> led_a
-    led_k ~ ir_sink
-    power_ana.hv ~> r_pull ~> pt_c
-    pt_c ~ out
-    pt_e ~ power_ana.lv
+    sensor = new QRE1113GR
+    power_ana.hv ~> r_led ~> sensor.anode
+    sensor.cathode ~ ir_sink
+    power_ana.hv ~> r_pull ~> sensor.collector
+    sensor.collector ~ out
+    sensor.emitter ~ power_ana.lv
 
 
-module OpticalStrip4Ch:
-    """4-hole upper optical strip (Thumb, L1, L2, L3) for 7-pin JST-SH (J5 / C160406)."""
+module OpticalStripBypass:
     power_ana = new ElectricPower
-    ir_sink = new Electrical
-    sig = new Electrical[4]
-
     c_bulk = new Capacitor
     c_bulk.capacitance = 10uF +/- 20%
     c_bulk.max_voltage = 10V to 25V
@@ -56,8 +57,58 @@ module OpticalStrip4Ch:
     c_dec.package = "0603"
     power_ana.hv ~> c_dec ~> power_ana.lv
 
+
+module OpticalStrip4Ch:
+    """4-hole upper optical strip (Thumb, L1, L2, L3) for 7-pin JST-SH (J5 / C160406)."""
+    power_ana = new ElectricPower
+    ir_sink = new Electrical
+    sig = new Electrical[4]
+
+    connector = new JST_SM07B_SRSS_TB_LF_SN_package
+    connector.p1 ~ power_ana.hv
+    connector.p2 ~ sig[0]
+    connector.p3 ~ sig[1]
+    connector.p4 ~ sig[2]
+    connector.p5 ~ sig[3]
+    connector.p6 ~ ir_sink
+    connector.p7 ~ power_ana.lv
+
+    bypass = new OpticalStripBypass
+    power_ana ~ bypass.power_ana
+
     cells = new OpticalSensorCell[4]
-    for i in [0, 1, 2, 3]:
-        cells[i].power_ana ~ power_ana
-        cells[i].ir_sink ~ ir_sink
-        cells[i].out ~ sig[i]
+    for cell in cells:
+        cell.power_ana ~ power_ana
+        cell.ir_sink ~ ir_sink
+
+    cells[0].out ~ sig[0]
+    cells[1].out ~ sig[1]
+    cells[2].out ~ sig[2]
+    cells[3].out ~ sig[3]
+
+
+module OpticalStrip3Ch:
+    """3-hole lower optical strip (R1, R2, R3) for 6-pin JST-SH (J6 / C160405)."""
+    power_ana = new ElectricPower
+    ir_sink = new Electrical
+    sig = new Electrical[3]
+
+    connector = new JST_SM06B_SRSS_TB_LF_SN_package
+    connector.p1 ~ power_ana.hv
+    connector.p2 ~ sig[0]
+    connector.p3 ~ sig[1]
+    connector.p4 ~ sig[2]
+    connector.p5 ~ ir_sink
+    connector.p6 ~ power_ana.lv
+
+    bypass = new OpticalStripBypass
+    power_ana ~ bypass.power_ana
+
+    cells = new OpticalSensorCell[3]
+    for cell in cells:
+        cell.power_ana ~ power_ana
+        cell.ir_sink ~ ir_sink
+
+    cells[0].out ~ sig[0]
+    cells[1].out ~ sig[1]
+    cells[2].out ~ sig[2]
