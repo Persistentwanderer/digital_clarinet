@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Virtual Clarinet Mode B COBS Telemetry Simulator (Task 1.5).
 
-Generates exact 117-byte Mode B binary telemetry packets matching
-include/telemetry_cobs.h (magic=0xEC, version=0x01, CRC-16/CCITT, COBS + 0x00).
+Generates exact 118-byte Mode B binary telemetry packets matching
+include/telemetry_cobs.h (magic=0xB2, version=0x01, CRC-16/CCITT, COBS + 0x00).
 
 Modes:
   --self-test   Verify COBS/CRC round-trip, zero-byte stuffing, and corruption rejection
@@ -19,6 +19,7 @@ import pty
 import struct
 import sys
 import time
+import tty
 from typing import List, Tuple
 
 MAGIC = 0xB2
@@ -74,6 +75,8 @@ def cobs_encode(data: bytes) -> bytes:
 def cobs_decode(data: bytes) -> bytes:
     if not data:
         raise ValueError("empty COBS input")
+    if 0 in data:
+        raise ValueError("embedded COBS delimiter")
     out = bytearray()
     idx = 0
     n = len(data)
@@ -167,10 +170,10 @@ def synthesize_sample(t_sec: float) -> Tuple[List[float], int, int, int]:
         u = (phase - 2.0) / 2.0
         note = 64
         ch[2] = 1.0
-        ch[3] = 1.0
-        for idx, offset in enumerate((0.0, 0.2, 0.4, 0.6)):
+        for idx in range(6):
+            offset = idx * 0.1
             val = max(0.0, min(1.0, (u - offset) * 2.2))
-            ch[4 + idx] = val
+            ch[3 + idx] = val
     elif phase < 6.0:
         # Reed-bite bend on Clarion G5
         note = 79
@@ -231,8 +234,8 @@ def run_self_test() -> int:
         except ValueError:
             pass
 
-    # 3. Worst-case wire time check at 2 Mbps (10 bits/byte = 5 us/byte)
-    wire_us = MAX_ENCODED_SIZE * 5
+    # 3. Worst-case wire time check at 2 Mbps (10 bits/byte)
+    wire_us = math.ceil(MAX_ENCODED_SIZE * 10 * 1_000_000 / 2_000_000)
     assert wire_us < 1000, f"packet exceeds 1 ms budget: {wire_us} us"
 
     print(
@@ -255,7 +258,7 @@ def stream_loop(write_fn, rate_hz: float, duration_s: float) -> None:
             ch, note, bend, flags = synthesize_sample(elapsed)
             frame = encode_telemetry_frame(seq, int(elapsed * 1_000_000), ch, note, bend, flags)
             write_fn(frame)
-            seq = (seq + 1) & 0xFFFF
+            seq += 1  # Only the wire field wraps at 16 bits.
             next_t = t0 + seq * dt
             sleep_s = next_t - time.monotonic()
             if sleep_s > 0:
@@ -277,6 +280,7 @@ def main() -> int:
 
     if args.mode == "pty":
         master_fd, slave_fd = pty.openpty()
+        tty.setraw(slave_fd)  # Preserve binary bytes, including CR and control codes.
         slave_name = os.ttyname(slave_fd)
         print(f"PTY ready: {slave_name} (rate={args.rate:.0f} Hz)", file=sys.stderr, flush=True)
         try:
