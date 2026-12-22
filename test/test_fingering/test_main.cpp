@@ -279,8 +279,33 @@ void test_top_down_acoustic_care_mask() {
       makeMask({CH_HOLE_THUMB, CH_HOLE_L1, CH_HOLE_R1})));
 }
 
+void test_grazing_lower_keys_during_settling() {
+  const auto cfg = makeDefaultConfig();
+  for (bool throat : {false, true}) {
+    FingeringEngine engine;
+    float norm[NUM_CHANNELS]{};
+    norm[CH_BITE] = cfg.bite_center;
+    norm[CH_THROAT_A] = throat;
+    engine.update(norm, cfg, 0);
+    engine.update(norm, cfg, 100);
+    for (unsigned i = 0; i < 2048; ++i) {
+      // Three RH holes and all eight pinkies, independently.
+      const auto keys = ((i & 7) << (CH_HOLE_R1 - 2)) | ((i >> 3) << (CH_LP_E_B - 2));
+      const auto note = FingeringEngine::lookupBoehmNote(keys | (throat ? keyBit(CH_THROAT_A) : 0));
+      TEST_ASSERT_EQUAL_UINT8(throat ? 69 : 67, note);
+    }
+    for (unsigned i = 0; i < 100; ++i) {
+      norm[CH_HOLE_R1] = norm[CH_HOLE_R2] = norm[CH_HOLE_R3] = i / 99.0f;
+      const auto pitch = engine.update(norm, cfg, 101 + i);
+      TEST_ASSERT_FALSE(pitch.note_changed);
+      TEST_ASSERT_EQUAL_UINT16(8192, pitch.pitch_bend);
+    }
+  }
+}
+
 int main() {
   UNITY_BEGIN();
+  RUN_TEST(test_grazing_lower_keys_during_settling);
   RUN_TEST(test_break_crossing_debounce);
   RUN_TEST(test_half_hole_shading_bends_down);
   RUN_TEST(test_pinky_duplication_chalumeau_and_clarion);

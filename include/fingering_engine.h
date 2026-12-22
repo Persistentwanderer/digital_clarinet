@@ -66,7 +66,7 @@ class FingeringEngine {
     }
 
     // 3. Stage 4: Partial venting / half-hole shading + Bite offset
-    const float shade_semi = computeShadingSemitones(norm, stable_mask_);
+    const float shade_semi = computeShadingSemitones(norm, stable_mask_, cfg);
     const float bite_semi  = computeBiteSemitones(norm[CH_BITE], cfg);
     const float total_semi = shade_semi + bite_semi;
 
@@ -279,6 +279,11 @@ class FingeringEngine {
         {ALL_HOLES,                              CORE,               55}, // G3
     };
 
+    static_assert([] {
+      for (const auto& e : kTable)
+        if ((e.mask & e.care_mask) != e.mask) return false;
+      return true;
+    }(), "Required keys must participate in the lookup");
     for (const auto& entry : kTable) {
       if ((m & entry.care_mask) == entry.mask) {
         return entry.midi_note;
@@ -306,15 +311,19 @@ class FingeringEngine {
  private:
   // Partial travel (0.08..CLOSED_THRESH) bends pitch continuously right up to
   // the discrete note handoff, then resets to 0 once logically closed in stable_mask.
-  static float computeShadingSemitones(const float norm[NUM_CHANNELS], uint32_t stable_mask) {
+  static float computeShadingSemitones(const float norm[NUM_CHANNELS], uint32_t stable_mask, const CalibConfig& cfg) {
     float bend = 0.0f;
-    constexpr float span = CLOSED_THRESH - SHADE_MIN;
+    // A lower-joint graze must not bend an upper-column note during debounce.
+    constexpr auto upper = keyBit(CH_HOLE_THUMB) | keyBit(CH_HOLE_L1) |
+                           keyBit(CH_HOLE_L2) | keyBit(CH_HOLE_L3);
+    const bool lower_active = (stable_mask & upper) == upper || (stable_mask & keyBit(CH_REGISTER));
 
     // Open tone holes: shading an open hole flattens pitch up to -0.85 semitone
-    for (uint8_t ch = CH_HOLE_THUMB; ch <= CH_HOLE_R3; ++ch) {
+    for (uint8_t ch = CH_HOLE_THUMB; ch <= (lower_active ? CH_HOLE_R3 : CH_HOLE_L3); ++ch) {
       const bool logically_closed = (stable_mask & (1UL << (ch - 2))) != 0;
       const float v = norm[ch];
-      if (!logically_closed && v > SHADE_MIN && v < CLOSED_THRESH) {
+      const float span = cfg.hyst_high[ch] - SHADE_MIN;
+      if (!logically_closed && v > SHADE_MIN && v < cfg.hyst_high[ch]) {
         bend -= ((v - SHADE_MIN) / span) * 0.85f;
       }
     }
@@ -326,7 +335,8 @@ class FingeringEngine {
     for (uint8_t ch : vent_keys) {
       const bool logically_closed = (stable_mask & (1UL << (ch - 2))) != 0;
       const float v = norm[ch];
-      if (!logically_closed && v > SHADE_MIN && v < CLOSED_THRESH) {
+      const float span = cfg.hyst_high[ch] - SHADE_MIN;
+      if (!logically_closed && v > SHADE_MIN && v < cfg.hyst_high[ch]) {
         bend += ((v - SHADE_MIN) / span) * 0.90f;
       }
     }
