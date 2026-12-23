@@ -106,7 +106,9 @@ public:
     void process_block_stereo_interleaved(const ControlState& ctrl, float* out_lr, std::size_t num_frames) noexcept;
 
 private:
+    void render_unlimited(const ControlState& ctrl, float* out, std::size_t frames) noexcept;
     ClarinetConfig cfg_{};
+    float held_hz_ = 0.0f;
 
     // Cylindrical bore half-wave delay line (1024 samples -> down to ~24 Hz at 48 kHz)
     FractionalDelayLine<1024> bore_delay_{};

@@ -43,6 +43,74 @@ SignalStats analyze_buffer(const std::vector<float>& buf) {
         }                                                                  \
     } while (0)
 
+int test_tuning() {
+    ClarinetSynth synth;
+    std::vector<float> audio(24000);
+    for (int midi = 50; midi <= 89; ++midi) {
+        synth.init();
+        ControlState note{};
+        note.target_midi = static_cast<float>(midi);
+        note.register_key = midi >= 69 ? 1.f : 0.f;
+        note.breath = 0.72f;
+        synth.process_block_mono(note, audio.data(), audio.size());
+
+        // Measure fundamental phase drift between two 100 ms Hann windows.
+        const double hz = 440 * std::exp2((midi - 69) / 12.0);
+        const double tau = 2 * std::acos(-1.0);
+        auto phase = [&](int start) {
+            double re = 0, im = 0;
+            for (int i = 0; i < 4800; ++i) {
+                const double x = audio[start+i] * (1 - std::cos(tau*i/4800));
+                const double angle = tau * hz * (start+i) / 48000;
+                re += x * std::cos(angle);
+                im -= x * std::sin(angle);
+            }
+            return std::hypot(re, im) > 10 ? std::atan2(im, re) : NAN;
+        };
+        const double drift = std::remainder(phase(19200) - phase(14400), tau);
+        const double cents = 1200 * std::log2(1 + drift / (tau * 0.1 * hz));
+        if (!(std::abs(cents) < 5)) {
+            std::fprintf(stderr, "MIDI %d tuning error %.2f cents\n", midi, cents);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int test_articulation_and_stereo() {
+    ClarinetConfig cfg{};
+    cfg.stereo_width = 0;
+    ClarinetSynth mono, stereo;
+    mono.init(cfg);
+    stereo.init(cfg);
+    ModeBFrame frame{};
+    frame.flags = 1;
+    frame.midi_note = 82;
+    frame.ch[CH_BREATH] = 0.8f;
+    frame.ch[CH_REGISTER] = 1;
+    frame.ch[CH_HOLE_R3] = 0.5f;
+    const auto note = ClarinetSynth::control_from_mode_b(frame);
+    std::vector<float> a(4807), lr(2 * a.size()), replay(a.size());
+    mono.process_block_mono(note, a.data(), a.size());
+    stereo.process_block_stereo_interleaved(note, lr.data(), a.size());
+    CHECK(analyze_buffer(a).peak > 0.01f, "Silent attack");
+    for (std::size_t i = 0; i < a.size(); ++i)
+        CHECK(a[i] == lr[2*i] && a[i] == lr[2*i+1], "Zero width changed tone");
+
+    auto release = note;
+    release.breath = 0;
+    frame.midi_note = kNoNote;
+    mono.process_block_mono(release, replay.data(), replay.size());
+    std::vector<float> tail(a.size());
+    stereo.process_block_mono(ClarinetSynth::control_from_mode_b(frame), tail.data(), tail.size());
+    CHECK(tail == replay, "No-note sentinel retuned release");
+
+    mono.reset();
+    mono.process_block_mono(note, replay.data(), replay.size());
+    CHECK(a == replay, "Reset retained previous articulation");
+    return 0;
+}
+
 int test_body_ir() {
     ClarinetConfig cfg{};
     cfg.body_mix = 1.0f;
@@ -231,6 +299,8 @@ int benchmark_cpu(std::size_t block_size) {
 int main(int argc, char** argv) {
     const std::string out_dir = (argc > 1) ? argv[1] : ".";
 
+    if (test_tuning() != 0) return 1;
+    if (test_articulation_and_stereo() != 0) return 1;
     if (test_body_ir() != 0) return 1;
     if (test_control_bridge() != 0) return 1;
     if (test_cobs_and_crc() != 0) return 1;

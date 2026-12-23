@@ -56,6 +56,12 @@ void ClarinetSynth::reset() noexcept {
     body_tame_.reset();
     dc_blocker_.reset();
     breath_smooth_.snap(0.0f);
+    bite_smooth_.snap(0.5f);
+    shade_smooth_.snap(0.0f);
+    reg_smooth_.snap(0.0f);
+    held_hz_ = 0.0f;
+    freq_smooth_.snap(261.6256f);
+    noise_ = FastNoise{0x5A17C3E1u};
 }
 
 ControlState ClarinetSynth::control_from_mode_b(const ModeBFrame& frame) noexcept {
@@ -102,6 +108,13 @@ void ClarinetSynth::process_block_mono(const ControlState& ctrl,
                                        std::size_t num_frames) noexcept {
     if (!out_mono || num_frames == 0) return;
 
+    render_unlimited(ctrl, out_mono, num_frames);
+    for (std::size_t i = 0; i < num_frames; ++i)
+        out_mono[i] = soft_limit(out_mono[i]);
+}
+
+void ClarinetSynth::render_unlimited(const ControlState& ctrl, float* out_mono,
+                                      std::size_t num_frames) noexcept {
     const float fs = cfg_.sample_rate;
     const float inv_fs = 1.0f / fs;
 
@@ -119,9 +132,14 @@ void ClarinetSynth::process_block_mono(const ControlState& ctrl,
     const float trill_in = clampf(ctrl.trill_bright, 0.0f, 1.0f);
 
     // Target frequency including reed-bite pitch bend (+/- bite_bend_cents) and external bend
-    const float target_hz = midi_to_hz(ctrl.sounding_midi(cfg_.bite_bend_cents));
+    // Hold pitch through note-off, even when the packet carries a sentinel.
+    // Start detached notes in tune and retain smoothing for legato changes.
+    if (breath_in > 0.0f) {
+        held_hz_ = midi_to_hz(ctrl.sounding_midi(cfg_.bite_bend_cents));
+        if (breath_smooth_.value() <= 1e-4f) freq_smooth_.snap(held_hz_);
+    }
+    const float target_hz = held_hz_ > 0.0f ? held_hz_ : freq_smooth_.value();
 
-    // Block-rate reed & bell filter parameters (smooth and super fast on Cortex-A7)
     for (std::size_t n = 0; n < num_frames; ++n) {
         const float b     = breath_smooth_.process(breath_in);
         const float bite  = bite_smooth_.process(bite_in);
@@ -219,7 +237,7 @@ void ClarinetSynth::process_block_mono(const ControlState& ctrl,
         }
 
         const float mixed = (dry * (1.0f - cfg_.body_mix) + body * cfg_.body_mix) * (1.65f * cfg_.master_gain);
-        out_mono[n] = soft_limit(mixed);
+        out_mono[n] = mixed;
     }
 }
 
@@ -239,13 +257,14 @@ void ClarinetSynth::process_block_stereo_interleaved(const ControlState& ctrl,
     std::size_t offset = 0;
     while (offset < num_frames) {
         const std::size_t chunk = std::min(kChunk, num_frames - offset);
-        process_block_mono(ctrl, mono_buf.data(), chunk);
+        render_unlimited(ctrl, mono_buf.data(), chunk);
 
         for (std::size_t i = 0; i < chunk; ++i) {
             const float m = mono_buf[i];
-            stereo_er_delay_.push(m);
             const float er_l = stereo_er_delay_.read_hermite(er_l_delay);
             const float er_r = stereo_er_delay_.read_hermite(er_r_delay);
+
+            stereo_er_delay_.push(m);
 
             const float l = soft_limit(m + width * 0.22f * er_l - width * 0.10f * er_r);
             const float r = soft_limit(m + width * 0.22f * er_r - width * 0.10f * er_l);
